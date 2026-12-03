@@ -3,153 +3,135 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Review test case · QA Kit</title>
+  <title>Workspace · QA Kit</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
-  <header class="top"><div class="brand"><span class="mark" aria-hidden="true">✓</span> QA <span>Kit</span></div><a class="top-note" href="#progress">Báo cáo chung</a></header>
+  <header class="top"><div class="brand"><span class="mark" aria-hidden="true">✓</span> QA <span>Kit</span></div></header>
   <main>
-    <section class="panel feature-hub" aria-labelledby="features-title">
-      <div class="panel-head">
-        <h2 id="features-title">Tính năng trong workspace</h2>
-        <div class="actions">
-          <label class="button" for="import">Nhập Markdown</label><input id="import" class="file-input" type="file" accept=".md,text/markdown">
-          <button id="new-feature" class="primary">Tạo tính năng</button>
-        </div>
-      </div>
-      <form id="feature-form" class="setup-form" hidden>
-        <label>Slug tính năng<input name="slug" placeholder="thu-vien" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" required></label>
-        <label>Mã tính năng<input name="code" placeholder="LIB" pattern="[A-Z0-9]{2,10}" maxlength="10" required></label>
-        <button class="primary">Tạo và mở</button>
-      </form>
-      <ul id="feature-list" class="feature-list"></ul>
-      <p id="feature-note" class="setup-note" role="status"></p>
-    </section>
-    <div class="breadcrumb" id="feature-breadcrumb" hidden>Test cases <span>/</span> <strong id="feature-slug"></strong></div>
-    <div class="heading" id="feature-header" hidden>
-      <div><h1>Review test case</h1><p><span id="feature-name">Đăng nhập tài khoản test</span> <span class="code" id="feature-code">HWL</span></p></div>
-      <div class="actions">
-        <button id="approve" class="primary" disabled>Duyệt bộ test</button>
-      </div>
+    <h1>QA Workspace</h1>
+    <nav class="workflow-tabs" role="tablist" aria-label="Quy trình kiểm thử">
+      <button type="button" role="tab" id="tab-settings" aria-controls="settings" aria-selected="true">Cấu hình chung</button>
+      <button type="button" role="tab" id="tab-documents" aria-controls="documents" aria-selected="false" tabindex="-1">Yêu cầu &amp; tài liệu</button>
+      <button type="button" role="tab" id="tab-test-cases" aria-controls="test-cases" aria-selected="false" tabindex="-1">Test case &amp; duyệt</button>
+      <button type="button" role="tab" id="tab-progress" aria-controls="progress" aria-selected="false" tabindex="-1">Chạy test &amp; báo cáo</button>
+    </nav>
+    <div id="feature-context" class="feature-context" hidden>
+      <label for="feature-picker">Tính năng đang mở</label>
+      <select id="feature-picker"></select>
+      <span id="feature-status" class="setup-note" role="status"></span>
     </div>
-    <section class="panel intake" aria-labelledby="environment-title">
-      <div class="panel-head"><h2 id="environment-title">Cấu hình môi trường</h2></div>
-      <form id="environment-form" class="setup-form">
-        <label>URL môi trường<input id="environment-url" type="url" placeholder="https://heywordvocab.com/test-login" required></label>
-        <label class="system-context">Mô tả hệ thống <small>Tùy chọn. Ghi loại ứng dụng, vai trò và luồng quan trọng. Để mật khẩu và dữ liệu QA trong mục Dữ liệu kiểm thử.</small>
-          <textarea id="system-context" rows="3" maxlength="2500" placeholder="Ví dụ: Web học tiếng Anh. Học viên làm bài và theo dõi tiến độ. Giáo viên xem kết quả theo lớp."></textarea>
-        </label>
-        <button class="primary" id="save-environment">Lưu cấu hình</button>
-      </form>
-      <p id="environment-note" class="setup-note" role="status"></p>
-      <details class="run-history">
-        <summary>Phiên đăng nhập theo vai trò</summary>
-        <form id="auth-form" class="setup-form">
-          <label>Mã vai trò<input name="role" list="auth-roles" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="hoc-vien" required></label>
-          <datalist id="auth-roles"></datalist>
-          <label>Đường dẫn đăng nhập<input name="loginPath" placeholder="/test-login" required></label>
-          <label>Đường dẫn sau khi đăng nhập<input name="successPath" placeholder="/library" required></label>
-          <label>Nhãn Username<input name="usernameLabel" value="Username" required></label>
-          <label>Nhãn Password<input name="passwordLabel" value="Password" required></label>
-          <label>Tên nút gửi<input name="submitName" value="Đăng nhập" required></label>
-          <button id="save-auth" disabled>Lưu vai trò</button>
+    <div id="settings" role="tabpanel" aria-labelledby="tab-settings" class="workflow-panel">
+      <section class="panel intake" aria-labelledby="environment-title">
+        <div class="panel-head"><h2 id="environment-title">Cấu hình môi trường</h2></div>
+        <form id="environment-form" class="setup-form">
+          <label>URL môi trường<input id="environment-url" type="url" placeholder="https://heywordvocab.com/test-login" required></label>
+          <label class="system-context">Mô tả hệ thống <small>Tùy chọn. Ghi loại ứng dụng, vai trò và luồng quan trọng. Để mật khẩu và dữ liệu QA trong mục Dữ liệu kiểm thử.</small>
+            <textarea id="system-context" rows="3" maxlength="2500" placeholder="Ví dụ: Web học tiếng Anh. Học viên làm bài và theo dõi tiến độ. Giáo viên xem kết quả theo lớp."></textarea>
+          </label>
+          <button class="primary" id="save-environment">Lưu cấu hình</button>
         </form>
-        <p id="auth-note" class="setup-note" role="status"></p>
-      </details>
-    </section>
-    <div id="feature-work" hidden>
-    <section class="panel intake" id="documents" aria-labelledby="documents-title">
-      <div class="panel-head"><h2 id="documents-title">Tài liệu tính năng</h2><span id="document-count" class="code"></span></div>
-      <div class="feature-documents">
-        <ul id="document-list" class="document-list"></ul>
-        <div id="document-view" hidden>
-          <div class="panel-head"><strong id="document-title"></strong><a id="document-download" class="button" download>Tải file</a></div>
-          <pre id="document-body"></pre>
-        </div>
-      </div>
-    </section>
-    <section class="panel intake" aria-labelledby="intake-title">
-      <div class="panel-head"><h2 id="intake-title">Tạo test case từ tài liệu</h2><span id="intake-state" class="code">Chờ tài liệu</span></div>
-      <form id="intake-form">
-        <label>Tài liệu nghiệp vụ (.md hoặc .txt)<input id="source" type="file" accept=".md,.txt,text/markdown,text/plain" required></label>
-        <button class="primary" id="analyze">Phân tích tài liệu</button>
-      </form>
-      <p id="intake-notice" role="status" aria-live="polite"></p>
-      <form id="confirm-form" hidden>
-        <h3 id="question-title">Điểm cần xác nhận</h3>
-        <div id="questions"></div>
-        <details>
-          <summary>Yêu cầu đã chuẩn hóa</summary>
-          <label class="requirements">Markdown<textarea id="requirements" rows="12" required></textarea></label>
+        <p id="environment-note" class="setup-note" role="status"></p>
+        <details class="run-history">
+          <summary>Phiên đăng nhập theo vai trò</summary>
+          <form id="auth-form" class="setup-form">
+            <label>Mã vai trò<input name="role" list="auth-roles" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="hoc-vien" required></label>
+            <datalist id="auth-roles"></datalist>
+            <label>Đường dẫn đăng nhập<input name="loginPath" placeholder="/test-login" required></label>
+            <label>Đường dẫn sau khi đăng nhập<input name="successPath" placeholder="/library" required></label>
+            <label>Nhãn Username<input name="usernameLabel" value="Username" required></label>
+            <label>Nhãn Password<input name="passwordLabel" value="Password" required></label>
+            <label>Tên nút gửi<input name="submitName" value="Đăng nhập" required></label>
+            <button id="save-auth" disabled>Lưu vai trò</button>
+          </form>
+          <p id="auth-note" class="setup-note" role="status"></p>
         </details>
-        <button class="primary" id="generate">Xác nhận và sinh test case</button>
-      </form>
-    </section>
-    <div class="summary" id="summary" aria-label="Tổng hợp trạng thái"></div>
-    <p id="quality-note" class="setup-note" role="status"></p>
-    <div id="notice" role="status" aria-live="polite"></div>
-    <div id="exports" class="exports" hidden>
-      <strong id="version"></strong><button class="primary" id="write-scripts" disabled>Sinh script</button><button id="download-md">Tải Markdown</button><button id="download-json">Tải JSON</button><button id="reopen">Mở lại để sửa</button>
+      </section>
     </div>
-    <p id="script-note" class="setup-note" role="status"></p>
-    <section class="panel setup-data" id="setup-data" aria-labelledby="setup-data-title" hidden>
-      <div class="panel-head">
-        <h2 id="setup-data-title">Dữ liệu kiểm thử</h2>
-        <select id="data-scope" aria-label="Phạm vi dữ liệu"><option value="approved">Case đã duyệt</option><option value="all">Tất cả case</option></select>
-      </div>
-      <form id="data-form" class="setup-form">
-        <div id="data-fields"></div>
-        <button id="save-data">Lưu dữ liệu</button>
-      </form>
-      <p id="data-note" class="setup-note" role="status"></p>
-    </section>
-    <section class="panel progress" id="progress" aria-labelledby="progress-title">
-      <div class="panel-head">
-        <h2 id="progress-title">Báo cáo chung</h2>
-        <div class="actions"><select id="progress-filter" aria-label="Phạm vi báo cáo"><option value="APPROVED">Case đã duyệt</option><option value="">Tất cả case</option></select><button id="refresh-progress">Làm mới</button></div>
-      </div>
-      <section class="run-controls" aria-labelledby="run-title">
-        <h3 id="run-title">Quản lý chạy test</h3>
-        <label for="run-url">URL môi trường</label>
-        <input id="run-url" type="url" placeholder="https://heywordvocab.com/test-login" autocomplete="off">
-        <div class="run-buttons">
-          <button class="primary" id="run-all" disabled>Chạy tất cả</button>
-          <button id="run-selected" disabled>Chạy đã chọn</button>
-          <button id="run-repeat" disabled>Chạy lại lượt trước</button>
-          <button id="run-failed" disabled>Chạy lại case Fail</button>
+    <div id="documents" role="tabpanel" aria-labelledby="tab-documents" class="workflow-panel" hidden>
+      <section class="panel feature-hub" aria-labelledby="features-title">
+        <div class="panel-head">
+          <h2 id="features-title">Tính năng trong workspace</h2>
+          <div class="actions">
+            <button id="new-feature" class="primary" disabled>Tạo tính năng</button>
+          </div>
         </div>
-        <p id="run-eligibility"></p>
-        <p id="run-message" role="status" aria-live="polite"></p>
+        <form id="feature-form" class="setup-form" hidden>
+          <label>Slug tính năng<input name="slug" placeholder="thu-vien" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" required></label>
+          <label>Mã tính năng<input name="code" placeholder="LIB" pattern="[A-Z0-9]{2,10}" maxlength="10" required></label>
+          <button class="primary">Tạo và mở</button>
+        </form>
+        <ul id="feature-list" class="feature-list"></ul>
       </section>
-      <p id="progress-note" role="status" aria-live="polite"></p>
-      <div class="table-wrap">
-        <table><thead><tr><th scope="col"><input type="checkbox" id="run-select-visible" aria-label="Chọn các case có thể chạy đang hiển thị" disabled></th><th scope="col">Test case</th><th scope="col">Trạng thái duyệt</th><th scope="col">Script Playwright</th><th scope="col">Kết quả gần nhất</th></tr></thead><tbody id="progress-rows"></tbody></table>
+      <div id="document-work" hidden>
+        <section class="panel intake" id="feature-documents" aria-labelledby="documents-title">
+          <div class="panel-head"><h2 id="documents-title">Tài liệu tính năng</h2><span id="document-count" class="code"></span></div>
+          <div class="feature-documents">
+            <ul id="document-list" class="document-list"></ul>
+            <div id="document-view" hidden>
+              <div class="panel-head"><strong id="document-title"></strong><a id="document-download" class="button" download>Tải file</a></div>
+              <pre id="document-body"></pre>
+            </div>
+          </div>
+        </section>
+        <section class="panel intake" aria-labelledby="intake-title">
+          <div class="panel-head"><h2 id="intake-title">Tải yêu cầu và xác nhận</h2><span id="intake-state" class="code">Chờ tài liệu</span></div>
+          <form id="intake-form">
+            <label>Tài liệu nghiệp vụ (.md hoặc .txt)<input id="source" type="file" accept=".md,.txt,text/markdown,text/plain" required></label>
+            <button class="primary" id="analyze">Phân tích tài liệu</button>
+          </form>
+          <p id="intake-notice" role="status" aria-live="polite"></p>
+          <div id="intake-next" class="intake-next" hidden><button type="button" data-open-tab="test-cases">Mở danh sách test case</button></div>
+          <form id="confirm-form" hidden>
+            <h3 id="question-title">Điểm cần xác nhận</h3>
+            <div id="questions"></div>
+            <details>
+              <summary>Yêu cầu đã chuẩn hóa</summary>
+              <label class="requirements">Markdown<textarea id="requirements" rows="12" required></textarea></label>
+            </details>
+            <button class="primary" id="generate">Xác nhận và sinh test case</button>
+          </form>
+        </section>
       </div>
-      <details class="run-history">
-        <summary>Lịch sử chạy</summary>
-        <div class="table-wrap"><table><thead><tr><th scope="col">Thời điểm</th><th scope="col">Môi trường và bản duyệt</th><th scope="col">Kết quả</th><th scope="col">Thao tác</th></tr></thead><tbody id="run-history-rows"></tbody></table></div>
-      </details>
-    </section>
-    <div class="layout">
-      <section class="panel" aria-labelledby="list-title">
-        <div class="panel-head"><h2 id="list-title">Danh sách test case</h2><button id="add">+ Thêm case</button></div>
-        <div class="filters"><input id="search" type="search" placeholder="Tìm theo ID, tiêu đề hoặc REQ" aria-label="Tìm test case"><select id="filter" aria-label="Lọc trạng thái"><option value="">Mọi trạng thái</option><option value="DRAFT">Chờ review</option><option value="ACCEPTED">Chấp nhận</option><option value="REJECTED">Từ chối</option><option value="APPROVED">Đã duyệt</option></select><select id="category-filter" aria-label="Lọc nhóm"><option value="">Mọi nhóm</option><option value="UI">Giao diện</option><option value="LOGIC">Logic nghiệp vụ</option><option value="INTEGRATION">Tích hợp</option><option value="OTHER">Khác</option></select></div>
-        <div class="bulk-bar" id="bulk-bar">
-          <span id="selection-count" role="status">Đã chọn 0 case</span>
-          <button id="bulk-clear" disabled>Bỏ chọn</button>
-          <button id="bulk-reject" disabled>Từ chối đã chọn</button>
-          <button id="bulk-accept" class="primary" disabled>Chấp nhận đã chọn</button>
+    </div>
+    <div id="test-cases" role="tabpanel" aria-labelledby="tab-test-cases" class="workflow-panel" hidden>
+      <div class="heading">
+        <h2>Review test case</h2>
+        <div class="actions">
+          <label class="button" for="import">Nhập Markdown</label><input id="import" class="file-input" type="file" accept=".md,text/markdown" disabled>
+          <button id="approve" class="primary" disabled>Duyệt case đã chấp nhận</button>
         </div>
-        <div class="table-wrap"><table><thead><tr><th scope="col"><input id="select-visible" type="checkbox" aria-label="Chọn tất cả case đang hiển thị"></th><th scope="col">Test case</th><th scope="col">Nhóm</th><th scope="col">Priority</th><th scope="col">Trạng thái</th></tr></thead><tbody id="rows"></tbody></table></div>
-      </section>
-      <section class="panel detail" aria-labelledby="detail-title">
-        <div class="panel-head"><h2 id="detail-title">Chi tiết test case</h2><span id="case-id" class="code"></span></div>
-        <p id="empty" class="empty">Chọn một test case để review.</p>
+      </div>
+      <div id="notice" class="setup-note" role="status"></div>
+      <p id="cases-empty" class="panel workflow-empty" hidden>Chưa có tính năng. <button type="button" data-open-tab="documents">Mở Yêu cầu &amp; tài liệu</button></p>
+      <div id="case-work" hidden>
+        <div class="summary" id="summary" aria-label="Tổng hợp trạng thái"></div>
+        <p id="quality-note" class="setup-note" role="status"></p>
+        <div id="exports" class="exports" hidden>
+          <strong id="version"></strong><button class="primary" id="write-scripts" disabled>Sinh script</button><button id="download-md">Tải Markdown</button><button id="download-json">Tải JSON</button><button type="button" data-open-tab="progress">Mở quản lý chạy</button>
+        </div>
+        <p id="script-ready" class="setup-note"></p>
+        <p id="script-note" class="setup-note" role="status"></p>
+        <section class="panel case-list" aria-labelledby="list-title">
+          <div class="panel-head"><h2 id="list-title">Danh sách test case</h2><button id="add">+ Thêm case</button></div>
+          <div class="filters"><input id="search" type="search" placeholder="Tìm theo ID, tiêu đề hoặc REQ" aria-label="Tìm test case"><select id="filter" aria-label="Lọc trạng thái"><option value="">Mọi trạng thái</option><option value="DRAFT">Chờ review</option><option value="ACCEPTED">Chấp nhận</option><option value="REJECTED">Từ chối</option><option value="APPROVED">Đã duyệt</option></select><select id="category-filter" aria-label="Lọc nhóm"><option value="">Mọi nhóm</option><option value="UI">Giao diện</option><option value="LOGIC">Logic nghiệp vụ</option><option value="INTEGRATION">Tích hợp</option><option value="OTHER">Khác</option></select></div>
+          <div class="bulk-bar" id="bulk-bar">
+            <span id="selection-count" role="status">Đã chọn 0 case</span>
+            <button id="bulk-clear" disabled>Bỏ chọn</button>
+            <button id="bulk-reject" disabled>Từ chối đã chọn</button>
+            <button id="bulk-accept" class="primary" disabled>Chấp nhận đã chọn</button>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th scope="col"><input id="select-visible" type="checkbox" aria-label="Chọn tất cả case đang hiển thị"></th><th scope="col">Test case</th><th scope="col">Nhóm</th><th scope="col">Priority</th><th scope="col">Trạng thái duyệt</th><th scope="col">Script Playwright</th><th scope="col">Kết quả gần nhất</th></tr></thead><tbody id="rows"></tbody></table></div>
+        </section>
+      </div>
+      <dialog id="case-detail" class="detail panel" aria-labelledby="detail-title">
+        <div class="panel-head"><h2 id="detail-title">Chi tiết test case</h2><div class="actions"><span id="case-id" class="code"></span><button type="button" id="close-case" autofocus>Đóng</button></div></div>
         <form id="editor" hidden>
           <fieldset id="fields">
             <label>Tiêu đề<input name="title" required></label>
-            <label>Yêu cầu liên kết<input name="REQ" placeholder="REQ-HWL-001" required></label>
+            <label>Yêu cầu liên kết<input name="REQ" aria-describedby="req-help" required></label>
+            <small id="req-help">Lấy mã REQ từ tài liệu của tính năng. Ví dụ định dạng <code>REQ-CODE-001</code>.</small>
             <div class="split">
               <label>Priority<select name="Priority"><option>P1</option><option>P2</option><option>P3</option></select></label>
               <label>Type<select name="Type"><option>smoke</option><option>regression</option></select></label>
@@ -158,14 +140,61 @@
             <label>Nhóm<select name="category"><option value="UI">Giao diện</option><option value="LOGIC">Logic nghiệp vụ</option><option value="INTEGRATION">Tích hợp</option><option value="OTHER">Khác</option></select></label>
             <label>Điều kiện trước<textarea name="Precondition" rows="2" required></textarea></label>
             <label>Phiên đăng nhập<select id="case-session"><option value="">Phiên trống</option></select></label>
-            <label>Dữ liệu<textarea name="Data" rows="2" required></textarea></label>
+            <label>Dữ liệu<textarea name="Data" rows="2" aria-describedby="case-data-help" required></textarea></label>
+            <small id="case-data-help">Ghi “Không có” nếu case chỉ quan sát giao diện.</small>
             <label>Các bước <small>Mỗi dòng là một bước</small><textarea name="Steps" rows="4" required></textarea></label>
             <label>Kết quả mong đợi<textarea name="Expected" rows="2" required></textarea></label>
           </fieldset>
-          <div class="form-actions" id="review-actions"><button id="reject" type="button">Từ chối</button><button class="primary" id="accept" type="button">Chấp nhận case</button></div>
+          <div class="form-actions">
+            <p id="case-notice" class="setup-note" role="status"></p>
+            <div class="actions" id="review-actions"><button id="reject" type="button">Từ chối</button><button class="primary" id="accept" type="button">Chấp nhận case</button><button class="primary" id="approve-case" type="button" hidden>Duyệt case này</button></div>
+            <div class="actions" id="approved-actions" hidden><button id="reopen-case" type="button">Mở lại case này</button><button class="primary" id="write-case-script" type="button">Sinh script case này</button></div>
+          </div>
         </form>
-      </section>
+      </dialog>
     </div>
+    <div id="progress" role="tabpanel" aria-labelledby="tab-progress" class="workflow-panel" hidden>
+      <p id="run-empty" class="panel workflow-empty" hidden>Chưa có tính năng. <button type="button" data-open-tab="documents">Mở Yêu cầu &amp; tài liệu</button></p>
+      <div id="run-work" hidden>
+        <section class="panel setup-data" id="setup-data" aria-labelledby="setup-data-title" hidden>
+          <div class="panel-head">
+            <h2 id="setup-data-title">Dữ liệu kiểm thử</h2>
+            <select id="data-scope" aria-label="Phạm vi dữ liệu"><option value="approved">Case đã duyệt</option><option value="all">Tất cả case</option></select>
+          </div>
+          <form id="data-form" class="setup-form">
+            <div id="data-fields"></div>
+            <button id="save-data">Lưu dữ liệu</button>
+          </form>
+          <p id="data-note" class="setup-note" role="status"></p>
+        </section>
+        <section class="panel progress" aria-labelledby="progress-title">
+          <div class="panel-head">
+            <h2 id="progress-title">Kết quả kiểm thử</h2>
+            <div class="actions"><select id="progress-filter" aria-label="Phạm vi báo cáo"><option value="APPROVED">Case đã duyệt</option><option value="">Tất cả case</option></select><button id="refresh-progress">Làm mới</button></div>
+          </div>
+          <section class="run-controls" aria-labelledby="run-title">
+            <h3 id="run-title">Quản lý chạy test</h3>
+            <label for="run-url">URL môi trường</label>
+            <input id="run-url" type="url" placeholder="https://heywordvocab.com/test-login" autocomplete="off">
+            <div class="run-buttons">
+              <button class="primary" id="run-all" disabled>Chạy tất cả</button>
+              <button id="run-selected" disabled>Chạy đã chọn</button>
+              <button id="run-repeat" disabled>Chạy lại lượt trước</button>
+              <button id="run-failed" disabled>Chạy lại case Fail</button>
+            </div>
+            <p id="run-eligibility"></p>
+            <p id="run-message" role="status" aria-live="polite"></p>
+          </section>
+          <p id="progress-note" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table><thead><tr><th scope="col"><input type="checkbox" id="run-select-visible" aria-label="Chọn các case có thể chạy đang hiển thị" disabled></th><th scope="col">Test case</th><th scope="col">Kết quả gần nhất</th></tr></thead><tbody id="progress-rows"></tbody></table>
+          </div>
+          <details class="run-history">
+            <summary>Lịch sử chạy</summary>
+            <div class="table-wrap"><table><thead><tr><th scope="col">Thời điểm</th><th scope="col">Môi trường và bản duyệt</th><th scope="col">Kết quả</th><th scope="col">Thao tác</th></tr></thead><tbody id="run-history-rows"></tbody></table></div>
+          </details>
+        </section>
+      </div>
     </div>
   </main>
 </body>

@@ -64,9 +64,9 @@ export function parseMarkdown(markdown) {
   return { header: sections.slice(0, start).join('\n').trimEnd(), code, cases, next: Math.max(...cases.map(item => Number(item.id.split('-')[2]))) + 1, version: 1, approved: null };
 }
 
-export function validate(item) {
+export function validate(item, fieldLabels = {}) {
   const missing = ['title', ...fields].filter(name => !(name === 'title' ? item.title : item.values[name])?.trim());
-  if (missing.length) return 'Thiếu trường: ' + missing.join(', ');
+  if (missing.length) return 'Thiếu trường: ' + missing.map(name => fieldLabels[name] || name).join(', ');
   if (!/^REQ-[A-Z0-9]+-\d{3}(?:\s*[,;]\s*REQ-[A-Z0-9]+-\d{3})*$/.test(item.values.REQ.trim())) return 'REQ phải có dạng REQ-CODE-001.';
   if (!['P1', 'P2', 'P3'].includes(item.values.Priority) || !['smoke', 'regression'].includes(item.values.Type)) return 'Priority hoặc Type chưa hợp lệ.';
   return '';

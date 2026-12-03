@@ -1,10 +1,10 @@
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { analyze, generate } from './agent.mjs';
+import { analyze, confirmRequirements, generate } from './agent.mjs';
 import { archiveSource, getFeature, getFeatureDocument, listFeatures, reserveFeature, saveReview } from './features.mjs';
-import { parseMarkdown, serializeApproved, validate } from './markdown.mjs';
-import { loadProgress } from './progress.mjs';
+import { parseMarkdown, requirementIds, serializeApproved, validate } from './markdown.mjs';
+import { loadProgress, readFailureImage } from './progress.mjs';
 import { getRun, listRuns, readHtmlReport, startRun } from './runs.mjs';
 import { readEnvironment, readWorkspaceFile, saveFeatureFile, updateEnvironment } from './workspace.mjs';
 import { writeApprovedScripts } from './script-writer.mjs';
@@ -54,7 +54,8 @@ async function agentRequest(req, res) {
     if (isAnalysis && (typeof input.source !== 'string' || !input.source.trim() || Buffer.byteLength(input.source) > 2 * 1024 * 1024)) {
       throw new Error('Tài liệu phải có nội dung và tối đa 2 MB.');
     }
-    if (!isAnalysis && !isScripts && (typeof input.requirements !== 'string' || !input.requirements.trim() || !Array.isArray(input.answers))) {
+    if (!isAnalysis && !isScripts && (typeof input.requirements !== 'string' || !input.requirements.trim() || !Array.isArray(input.answers) ||
+        input.answers.some(answer => typeof answer?.issue !== 'string' || typeof answer.answer !== 'string' || !answer.answer.trim()))) {
       throw new Error('Thiếu yêu cầu đã xác nhận.');
     }
     const environment = await readWorkspaceFile('environment.json', {});
@@ -84,14 +85,15 @@ async function agentRequest(req, res) {
         await saveFeatureFile(input.slug, 'requirements.md', job.result.requirements);
         await saveFeatureFile(input.slug, 'analysis.json', JSON.stringify({ ...job.result, completed: false }));
       } else {
-        await saveFeatureFile(input.slug, 'requirements-confirmed.md', input.requirements);
-        if (input.answers.every(answer => typeof answer?.issue === 'string' && typeof answer.answer === 'string')) {
-          const confirmations = input.answers.map(({ issue, answer }) => '## ' + issue + '\n\n' + answer).join('\n\n');
-          await saveFeatureFile(input.slug, 'confirmations.md', '# Xác nhận yêu cầu\n\n' + confirmations + '\n');
-        }
-        const { markdown, quality } = await generate(input);
+        const confirmations = input.answers.map(({ issue, answer }) => '## ' + issue + '\n\n' + answer).join('\n\n');
+        await saveFeatureFile(input.slug, 'confirmations.md', '# Xác nhận yêu cầu\n\n' + confirmations + '\n');
+        const source = input.answers.length ? await getFeatureDocument(input.slug, 'source.md') : null;
+        const confirmed = await confirmRequirements({ ...input, source });
+        await saveFeatureFile(input.slug, 'requirements-confirmed.md', confirmed);
+        const { markdown, quality } = await generate({ ...input, requirements: confirmed });
         const result = parseMarkdown(markdown);
-        const requirements = new Set(input.requirements.match(/REQ-[A-Z0-9]+-\d{3}/g) || []);
+        const ids = requirementIds(confirmed);
+        const requirements = new Set(ids.length ? ids : confirmed.match(/REQ-[A-Z0-9]+-\d{3}/g) || []);
         const categories = {};
         for (const item of result.cases) {
           const problem = validate(item);
@@ -213,6 +215,18 @@ createServer(async (req, res) => {
       return json(res, 200, await loadProgress());
     } catch {
       return json(res, 500, { error: 'Không đọc được script hoặc kết quả Playwright. Kiểm tra dependency và thử lại.' });
+    }
+  }
+  if (req.method === 'GET' && req.url.startsWith('/api/failure-image?')) {
+    try {
+      const image = await readFailureImage(new URLSearchParams(req.url.split('?')[1]).get('file'));
+      if (!image) return res.writeHead(404).end();
+      return res.writeHead(200, {
+        'Content-Type': image.contentType, 'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
+      }).end(image.data);
+    } catch {
+      return res.writeHead(404).end();
     }
   }
   if (req.method === 'GET' && req.url.startsWith('/api/jobs/')) {

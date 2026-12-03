@@ -1,5 +1,6 @@
-import { readFile, readdir } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { readWorkspaceFile } from './workspace.mjs';
 
@@ -7,6 +8,54 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const displayPath = path => relative(root, path).replaceAll('\\', '/');
 const isCaseTitle = title => typeof title === 'string' && /^TC-[A-Z0-9]+-\d{3}\s+\S/.test(title);
 const outcomes = { expected: 'Pass', unexpected: 'Fail', flaky: 'Flaky', skipped: 'Skip' };
+const severity = ['Fail', 'Flaky', 'Pass', 'Skip'];
+const failedAttempts = new Set(['failed', 'timedOut', 'interrupted']);
+const imageTypes = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+
+function imageLocation(file) {
+  if (typeof file !== 'string' || file.includes('\\') || file.split('/').some(part => part === '.' || part === '..')) return null;
+  const match = /^(test-results|reports\/[^/]+\/artifacts)\/.+\.(png|jpe?g)$/i.exec(file);
+  if (!match) return null;
+  return { folder: match[1], contentType: imageTypes[match[2].toLowerCase()] };
+}
+
+export async function readFailureImage(file) {
+  const location = imageLocation(file);
+  if (!location) return null;
+  try {
+    const path = await realpath(join(root, file));
+    const inside = relative(await realpath(root), path).replaceAll('\\', '/');
+    if (!inside.startsWith(location.folder + '/')) return null;
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 12 * 1024 * 1024) return null;
+    const data = await readFile(path);
+    const valid = location.contentType === 'image/png'
+      ? data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+      : data[0] === 255 && data[1] === 216 && data[2] === 255;
+    return valid ? { data, contentType: location.contentType } : null;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'EINVAL') return null;
+    throw error;
+  }
+}
+
+function failureDetails(test, file) {
+  const attempt = test.results?.findLast(result => failedAttempts.has(result.status));
+  const message = (attempt?.errors?.map(error => error?.message).filter(Boolean).join('\n') || attempt?.error?.message || '');
+  const clean = stripVTControlCharacters(message).trim();
+  const locator = /^Locator:\s*(.+)$/m.exec(clean)?.[1];
+  const timeout = /^Timeout:\s*(.+)$/m.exec(clean)?.[1];
+  const summary = /element\(s\) not found/i.test(clean) && locator
+    ? 'Không tìm thấy phần tử ' + locator + (timeout ? ' trong ' + timeout : '') + '.'
+    : clean.split(/\r?\n/).find(line => line.trim()) || 'Playwright đánh dấu Fail nhưng không ghi thông báo lỗi.';
+  const space = file === 'test-results/results.json' ? 'test-results' : file.replace(/\/results\.json$/, '/artifacts');
+  const screenshot = attempt?.attachments?.flatMap(attachment => {
+    if (typeof attachment?.path !== 'string' || !['image/png', 'image/jpeg'].includes(attachment.contentType)) return [];
+    const path = displayPath(isAbsolute(attachment.path) ? attachment.path : resolve(root, attachment.path));
+    return imageLocation(path)?.folder === space ? ['/api/failure-image?file=' + encodeURIComponent(path)] : [];
+  })[0];
+  return { summary: summary.slice(0, 300), details: clean.slice(0, 1800), screenshot };
+}
 
 async function entries(directory, recursive = false) {
   try {
@@ -41,12 +90,12 @@ function matchingResults(suites, report, results) {
       const title = spec.title.trim();
       const current = results.get(title);
       if (current && current.time > report.time) continue;
-      const statuses = spec.tests.map(test => outcomes[test.status]).filter(Boolean);
-      if (!statuses.length) continue;
-      const status = ['Fail', 'Flaky', 'Pass', 'Skip'].find(value => statuses.includes(value));
+      const status = severity.find(value => spec.tests.some(test => outcomes[test.status] === value));
+      if (!status) continue;
       if (!current || current.file !== report.file ||
-          ['Fail', 'Flaky', 'Pass', 'Skip'].indexOf(status) < ['Fail', 'Flaky', 'Pass', 'Skip'].indexOf(current.status)) {
-        results.set(title, { ...report, status });
+          severity.indexOf(status) < severity.indexOf(current.status)) {
+        const failure = status === 'Fail' ? failureDetails(spec.tests.find(test => outcomes[test.status] === status), report.file) : undefined;
+        results.set(title, { ...report, status, failure });
       }
     }
     matchingResults(suite.suites, report, results);

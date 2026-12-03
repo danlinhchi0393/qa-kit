@@ -6,6 +6,10 @@ const categoryLabels = { UI: 'Giao diện', LOGIC: 'Logic nghiệp vụ', INTEGR
 const storageKey = 'heyword-qa-review-v1';
 const activeKey = 'qa-kit-active-feature';
 const editor = $('editor');
+const caseDetail = $('case-detail');
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const featurePicker = $('feature-picker');
+let returnToCase;
 let state;
 let activeSlug = '';
 let features = [];
@@ -26,8 +30,55 @@ let dataSaveTimer;
 let runHistory = [];
 let running = false;
 const runSelection = new Set();
-const current = () => state.cases.find(item => item.id === selected);
-const notice = message => { $('notice').textContent = message; };
+const current = () => state?.cases.find(item => item.id === selected);
+const notice = message => {
+  $('notice').textContent = message;
+  if (caseDetail.open) $('case-notice').textContent = message;
+};
+const reviewProblem = item => validate(item, {
+  title: 'Tiêu đề', REQ: 'Yêu cầu liên kết', Technique: 'Kỹ thuật', Precondition: 'Điều kiện trước',
+  Data: 'Dữ liệu', Steps: 'Các bước', Expected: 'Kết quả mong đợi',
+});
+
+function showTab(id) {
+  if (id !== 'test-cases' && caseDetail.open) caseDetail.close();
+  for (const tab of tabs) {
+    const panel = $(tab.getAttribute('aria-controls'));
+    const active = panel.id === id;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    panel.hidden = !active;
+  }
+  $('feature-context').hidden = id === 'settings';
+}
+
+function openTab(id) {
+  if (location.hash !== '#' + id) history.pushState(null, '', '#' + id);
+  showTab(id);
+  $('tab-' + id).focus();
+  window.scrollTo(0, 0);
+}
+
+function syncTab() {
+  const id = location.hash.slice(1);
+  showTab(tabs.some(tab => tab.getAttribute('aria-controls') === id) ? id : 'settings');
+}
+
+for (const [index, tab] of tabs.entries()) {
+  tab.onclick = () => openTab(tab.getAttribute('aria-controls'));
+  tab.onkeydown = event => {
+    const target = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    openTab(tabs[(target + tabs.length) % tabs.length].getAttribute('aria-controls'));
+  };
+}
+for (const button of document.querySelectorAll('[data-open-tab]')) {
+  button.onclick = () => openTab(button.dataset.openTab);
+}
+window.addEventListener('hashchange', syncTab);
+window.addEventListener('popstate', syncTab);
+syncTab();
 
 function categoryOf(item) {
   if (Object.hasOwn(categoryLabels, item.category)) return item.category;
@@ -53,7 +104,7 @@ function localWrite(key, value) {
   } catch { /* The workspace remains the primary storage. */ }
 }
 
-const featureNote = message => { $('feature-note').textContent = message; };
+const featureNote = message => { $('feature-status').textContent = message; };
 
 function save() {
   if (!activeSlug) return false;
@@ -104,14 +155,20 @@ function blankState(code = 'QA', title = '') {
 function renderFeatures() {
   const rows = $('feature-list');
   rows.replaceChildren();
-  $('new-feature').disabled = switchingFeature || busy || writingScripts;
-  $('feature-work').inert = switchingFeature;
-  $('feature-header').inert = switchingFeature;
+  const locked = switchingFeature || busy || writingScripts;
+  $('new-feature').disabled = locked;
+  $('import').disabled = locked;
+  $('approve').disabled = switchingFeature || !state.cases.some(item => item.status === 'ACCEPTED');
+  featurePicker.disabled = locked || !features.length;
+  featurePicker.replaceChildren(...features.map(feature => new Option(feature.slug + ' · ' + feature.code, feature.slug)));
+  if (!features.length) featurePicker.add(new Option('Chưa có tính năng', ''));
+  featurePicker.value = activeSlug;
+  for (const id of ['document-work', 'case-work', 'run-work']) $(id).inert = switchingFeature;
   for (const feature of features) {
     const row = document.createElement('li');
     const button = document.createElement('button');
     button.setAttribute('aria-current', String(feature.slug === activeSlug));
-    button.disabled = switchingFeature || busy || writingScripts;
+    button.disabled = locked;
     button.textContent = feature.slug + ' · ' + feature.code;
     const details = document.createElement('small');
     details.textContent = feature.total + ' case · ' + feature.approved + ' đã duyệt · ' + feature.documents + ' tài liệu';
@@ -180,8 +237,9 @@ function activateFeature(feature) {
   state = restore ? mirror.state : feature?.state || blankState();
   featureStamp = restore ? mirror.stamp : feature?.stamp || 0;
   localWrite(activeKey, activeSlug || null);
-  for (const id of ['feature-breadcrumb', 'feature-header', 'feature-work']) $(id).hidden = !activeSlug;
-  $('feature-slug').textContent = activeSlug;
+  for (const id of ['document-work', 'case-work', 'run-work']) $(id).hidden = !activeSlug;
+  for (const id of ['cases-empty', 'run-empty']) $(id).hidden = Boolean(activeSlug);
+  $('intake-next').hidden = !state.cases.length || Boolean(state.pendingAnalysis);
   $('source').value = '';
   for (const id of ['search', 'filter', 'category-filter']) $(id).value = '';
   $('script-note').textContent = '';
@@ -193,6 +251,7 @@ function activateFeature(feature) {
   pendingAnalysis = state.pendingAnalysis || (feature?.analysis?.completed === false ? feature.analysis : null);
   $('confirm-form').hidden = true;
   if (pendingAnalysis) {
+    $('intake-next').hidden = true;
     showAnalysis(pendingAnalysis);
     intakeStatus('Chờ xác nhận', 'Tiếp tục xác nhận yêu cầu của tính năng này.');
   } else {
@@ -200,11 +259,13 @@ function activateFeature(feature) {
   }
   notice('');
   renderDocuments(feature?.documents || []);
-  select(state.cases[0]?.id);
+  select();
   renderRunHistory();
   renderFeatures();
   if (restore) save();
 }
+
+featurePicker.onchange = () => void selectFeature(featurePicker.value);
 
 async function selectFeature(slug) {
   if (busy || writingScripts || switchingFeature || activeSlug === slug) return;
@@ -251,9 +312,19 @@ $('feature-form').onsubmit = async event => {
   }
 };
 
+function resultBadge(status) {
+  const badge = document.createElement('span');
+  badge.className = 'badge ' + (status?.toLowerCase() || 'untested');
+  badge.textContent = status || 'Chưa test';
+  return badge;
+}
+
 function renderList() {
-  $('feature-code').textContent = state.code;
-  $('feature-name').textContent = state.name || (state.code === 'HWL' ? 'Đăng nhập tài khoản test' : state.code);
+  const statusOfCurrent = current()?.status;
+  $('review-actions').hidden = statusOfCurrent === 'APPROVED';
+  $('approved-actions').hidden = statusOfCurrent !== 'APPROVED';
+  $('approve-case').hidden = statusOfCurrent !== 'ACCEPTED';
+  $('accept').hidden = statusOfCurrent === 'ACCEPTED';
   const counts = Object.fromEntries(Object.keys(labels).map(status => [status, state.cases.filter(item => item.status === status).length]));
   $('summary').replaceChildren(...Object.entries({ TOTAL: state.cases.length, ...counts }).map(([status, count]) => {
     const card = document.createElement('div');
@@ -265,7 +336,7 @@ function renderList() {
     card.append(title, value);
     return card;
   }));
-  $('approve').disabled = counts.ACCEPTED === 0;
+  $('approve').disabled = switchingFeature || counts.ACCEPTED === 0;
   $('approve').textContent = counts.ACCEPTED ? 'Duyệt ' + counts.ACCEPTED + ' case' : 'Duyệt case đã chấp nhận';
   $('exports').hidden = !state.approved;
   $('version').textContent = 'Đã duyệt · v' + state.version + ' · ' + (state.approved?.json.testcases.length || 0) + ' case';
@@ -299,7 +370,8 @@ function renderList() {
     row.insertCell().append(checkbox);
     const button = document.createElement('button');
     button.className = 'case-link';
-    button.setAttribute('aria-pressed', String(item.id === selected));
+    button.dataset.caseId = item.id;
+    button.setAttribute('aria-haspopup', 'dialog');
     const id = document.createElement('span');
     id.textContent = item.id;
     const title = document.createElement('strong');
@@ -313,11 +385,33 @@ function renderList() {
     badge.className = 'badge ' + item.status.toLowerCase();
     badge.textContent = labels[item.status];
     row.insertCell().append(badge);
+    const script = row.insertCell();
+    const caseTitle = item.id + ' ' + item.title;
+    const paths = progressData?.scripts[caseTitle] || [];
+    script.textContent = !progressData ? '—' : paths.length === 0 ? 'Chưa có script'
+      : staleScript(item) ? 'Script cần cập nhật' : 'Đã có script';
+    if (paths.length) {
+      const files = document.createElement('small');
+      files.textContent = paths.join(', ');
+      script.append(files);
+    }
+    const outcome = row.insertCell();
+    if (!progressData) {
+      outcome.textContent = '—';
+      continue;
+    }
+    const result = progressData.results[caseTitle];
+    outcome.append(resultBadge(result?.status));
+    if (result) {
+      const time = document.createElement('small');
+      time.textContent = new Date(result.time).toLocaleString('vi-VN');
+      outcome.append(time);
+    }
   }
   if (!rows.length) {
     const cell = $('rows').insertRow().insertCell();
-    cell.colSpan = 5;
-    cell.textContent = 'Không có case khớp bộ lọc.';
+    cell.colSpan = 7;
+    cell.textContent = state.cases.length ? 'Không có case khớp bộ lọc.' : 'Tính năng này chưa có test case.';
   }
   updateSelection();
   renderProgress();
@@ -356,8 +450,12 @@ function renderSetup() {
   if (!state) return;
   renderRoles();
   $('write-scripts').disabled = writingScripts || !state.approved || !environment.url;
+  $('write-case-script').disabled = $('write-scripts').disabled;
+  $('reopen-case').disabled = writingScripts;
   const references = new Map();
   const hasApproval = Boolean(state.approved);
+  $('script-ready').textContent = !hasApproval ? 'Duyệt test case để sinh script.' : !environment.url
+    ? 'Lưu URL trong tab Cấu hình chung để sinh script.' : '';
   $('data-scope').disabled = !hasApproval;
   const allReferences = state.cases.filter(item => item.status !== 'REJECTED');
   const approvedOnly = hasApproval && $('data-scope').value === 'approved';
@@ -492,24 +590,34 @@ $('data-form').addEventListener('focusout', event => {
   dataSaveTimer = setTimeout(() => void saveData(), 150);
 });
 
-$('write-scripts').onclick = async () => {
+async function writeScripts(caseId) {
   if (writingScripts || !state.approved || !environment.url) return;
+  if (caseId && !state.approved.json.testcases.some(item => item.id === caseId)) return;
   const approved = state.approved;
+  const message = value => {
+    $('script-note').textContent = value;
+    if (caseId && caseDetail.open && current()?.id === caseId) $('case-notice').textContent = value;
+  };
   writingScripts = true;
   renderSetup();
   renderFeatures();
-  $('script-note').textContent = 'Agent đang lập kế hoạch từ bản đã duyệt và tạo spec Playwright…';
+  message('Agent đang lập kế hoạch từ bản đã duyệt và tạo spec Playwright…');
   try {
     await flushReview();
     const result = await agentRequest('scripts', {
-      markdown: approved.md, version: approved.json.document.version,
+      markdown: approved.md, version: approved.json.document.version, caseId,
     });
-    const messages = [result.generated.length ? 'Đã tạo ' + result.generated.length + ' script.' : 'Không có script mới.'];
+    const messages = [result.generated.length ? 'Đã cập nhật script cho ' + result.generated.join(', ') + '.' : 'Không có script cần sinh lại.'];
     for (const item of result.manual) messages.push(item.id + ' · ' + item.reason);
-    $('script-note').textContent = messages.join(' ');
+    message(messages.join(' '));
     await refreshProgress();
-  } catch (error) { $('script-note').textContent = error.message; }
+  } catch (error) { message(error.message); }
   finally { writingScripts = false; renderSetup(); renderFeatures(); }
+}
+$('write-scripts').onclick = () => void writeScripts();
+$('write-case-script').onclick = () => {
+  const item = current();
+  if (item?.status === 'APPROVED') void writeScripts(item.id);
 };
 
 function renderProgress() {
@@ -544,30 +652,57 @@ function renderProgress() {
       updateRunControls();
     };
     row.insertCell().append(choice);
-    row.insertCell().textContent = title;
-    row.insertCell().textContent = labels[item.status];
-    const script = row.insertCell();
-    script.textContent = scripts.length ? (staleScript(item) ? 'Script cần cập nhật' : 'Đã có script') : 'Chưa có script';
-    if (scripts.length) {
-      const files = document.createElement('small');
-      files.textContent = scripts.join(', ');
-      script.append(files);
-    }
+    const testCase = row.insertCell();
+    testCase.textContent = title;
     const missing = missingInputs(title);
     const role = missingSession(title);
-    if (missing.length || role) {
+    const reason = item.status !== 'APPROVED' ? 'Chưa đủ điều kiện chạy'
+      : scripts.length !== 1 || staleScript(item) ? 'Kiểm tra script trong tab Test case & duyệt'
+      : role ? 'Chưa cấu hình phiên cho vai trò ' + role
+      : missing.length ? 'Thiếu dữ liệu: ' + missing.join(', ') : '';
+    if (reason) {
       const warning = document.createElement('small');
-      warning.textContent = role ? 'Chưa cấu hình phiên cho vai trò ' + role : 'Thiếu dữ liệu: ' + missing.join(', ');
-      script.append(warning);
+      warning.textContent = reason;
+      testCase.append(warning);
     }
     const outcome = row.insertCell();
     if (result) {
-      const badge = document.createElement('span');
-      badge.className = 'badge ' + result.status.toLowerCase();
-      badge.textContent = result.status;
       const evidence = document.createElement('small');
       evidence.textContent = new Date(result.time).toLocaleString('vi-VN') + ' · ' + result.file;
-      outcome.append(badge, evidence);
+      outcome.append(resultBadge(result.status), evidence);
+      if (result.status === 'Fail' && result.failure) {
+        const failure = document.createElement('div');
+        failure.className = 'failure-evidence';
+        const summary = document.createElement('strong');
+        summary.textContent = result.failure.summary;
+        failure.append(summary);
+        const unavailable = document.createElement('small');
+        unavailable.textContent = 'Lượt chạy này không có ảnh Playwright.';
+        if (result.failure.screenshot) {
+          const link = document.createElement('a');
+          const preview = document.createElement('img');
+          link.href = result.failure.screenshot;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.title = 'Mở ảnh lỗi kích thước đầy đủ';
+          preview.alt = 'Ảnh lỗi của ' + item.id;
+          preview.loading = 'lazy';
+          preview.onerror = () => link.replaceWith(unavailable);
+          link.append(preview);
+          preview.src = link.href;
+          failure.append(link);
+        } else failure.append(unavailable);
+        if (result.failure.details && result.failure.details !== result.failure.summary) {
+          const details = document.createElement('details');
+          const label = document.createElement('summary');
+          const log = document.createElement('pre');
+          label.textContent = 'Chi tiết lỗi Playwright';
+          log.textContent = result.failure.details;
+          details.append(label, log);
+          failure.append(details);
+        }
+        outcome.append(failure);
+      }
     } else outcome.textContent = 'Chưa chạy';
   }
   $('progress-note').textContent = cases.length
@@ -740,8 +875,7 @@ async function refreshProgress() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
     progressData = result;
-    renderProgress();
-    renderSetup();
+    renderList();
   } catch (error) {
     $('progress-note').textContent = 'Không tải được báo cáo. ' + (error.message || 'Vui lòng thử lại.');
   } finally {
@@ -771,22 +905,37 @@ function select(id) {
   selected = id;
   const item = current();
   $('case-id').textContent = item?.id || '';
-  $('empty').hidden = Boolean(item);
   editor.hidden = !item;
   $('fields').disabled = item?.status === 'APPROVED';
-  $('review-actions').hidden = item?.status === 'APPROVED';
   if (item) {
     editor.elements.title.value = item.title;
     editor.elements.category.value = categoryOf(item);
     for (const field of fields) editor.elements[field].value = item.values[field] || '';
   }
   renderList();
+  if (item && !caseDetail.open) {
+    returnToCase = id;
+    $('case-notice').textContent = '';
+    caseDetail.showModal();
+  } else if (!item && caseDetail.open) {
+    caseDetail.close();
+  }
 }
+
+$('close-case').onclick = () => caseDetail.close();
+caseDetail.addEventListener('close', () => {
+  if (caseDetail.open) return;
+  select();
+  if (!$('test-cases').hidden) {
+    const trigger = [...$('rows').querySelectorAll('.case-link')].find(button => button.dataset.caseId === returnToCase);
+    (trigger || $('add')).focus();
+  }
+});
 
 function review(status) {
   const item = current();
   if (!item || item.status === 'APPROVED') return;
-  const problem = status === 'ACCEPTED' ? validate(item) : '';
+  const problem = status === 'ACCEPTED' ? reviewProblem(item) : '';
   if (problem) {
     notice(item.id + ' · ' + problem);
     return;
@@ -794,16 +943,17 @@ function review(status) {
   item.status = status;
   if (save()) notice(labels[status] + ' · ' + item.id);
   renderList();
+  if (status === 'ACCEPTED' && caseDetail.open) $('approve-case').focus();
 }
 
 function reviewChecked(status) {
   if (!checkedIds.size) return;
   const cases = state.cases.filter(item => checkedIds.has(item.id));
   if (status === 'ACCEPTED') {
-    const invalid = cases.find(item => validate(item));
+    const invalid = cases.find(reviewProblem);
     if (invalid) {
       select(invalid.id);
-      notice('Cần sửa ' + invalid.id + ' trước khi chấp nhận nhóm. ' + validate(invalid));
+      notice('Cần sửa ' + invalid.id + ' trước khi chấp nhận nhóm. ' + reviewProblem(invalid));
       return;
     }
   } else if (!window.confirm('Từ chối ' + cases.length + ' test case đã chọn?')) {
@@ -876,7 +1026,7 @@ $('import').onchange = async event => {
     const added = mergeCases(next);
     checkedIds.clear();
     if (save()) notice('Đã thêm ' + added + ' case từ ' + file.name + '.');
-    select(state.cases[0].id);
+    select();
   } catch (error) {
     notice(error.message);
   } finally {
@@ -910,48 +1060,74 @@ function mergeCases(incoming) {
   return additions.length;
 }
 
-$('approve').onclick = () => {
-  if ($('approve').disabled) return;
-  const accepted = state.cases.filter(item => item.status === 'ACCEPTED');
-  const invalid = accepted.find(item => validate(item));
-  if (invalid) {
-    select(invalid.id);
-    return notice(validate(invalid));
-  }
-  if (!window.confirm('Duyệt ' + accepted.length + ' test case đã chấp nhận? Các case còn lại giữ nguyên trạng thái.')) return;
+function updateApprovedSnapshot() {
   if (state.approved) state.version++;
-  const { md, cases, traceability } = serializeApproved(state);
+  const approved = state.cases.filter(item => item.status === 'APPROVED');
+  if (!approved.length) {
+    state.approved = null;
+    return;
+  }
+  const { md, cases, traceability } = serializeApproved({ ...state, cases: approved });
   state.approved = {
     md,
     json: {
       schema_version: 'review-preview-1',
       document: { code: state.code, version: state.version, approved_at: new Date().toISOString() },
-    testcases: cases.map(item => {
-      const { id, title, values } = item;
-      return {
-        id, title, req_refs: values.REQ.split(/[,;]/).map(ref => ref.trim()),
-        category: categoryOf(item),
-        priority: values.Priority, type: values.Type, technique: values.Technique,
-        precondition: values.Precondition, data: values.Data,
-        steps: values.Steps.split('\n').map(step => step.trim()).filter(Boolean), expected: values.Expected,
-      };
-    }),
+      testcases: cases.map(item => {
+        const { id, title, values } = item;
+        return {
+          id, title, req_refs: values.REQ.split(/[,;]/).map(ref => ref.trim()),
+          category: categoryOf(item),
+          priority: values.Priority, type: values.Type, technique: values.Technique,
+          precondition: values.Precondition, data: values.Data,
+          steps: values.Steps.split('\n').map(step => step.trim()).filter(Boolean), expected: values.Expected,
+        };
+      }),
       traceability,
     },
   };
-  for (const item of accepted) item.status = 'APPROVED';
-  checkedIds.clear();
-  if (save()) notice('Đã duyệt. Có thể tải bản Markdown và JSON.');
+}
+
+function approveCases(items) {
+  if (!items.length) return;
+  const invalid = items.find(reviewProblem);
+  if (invalid) {
+    select(invalid.id);
+    return notice(reviewProblem(invalid));
+  }
+  const label = items.length === 1 ? items[0].id : items.length + ' test case';
+  if (!window.confirm('Duyệt ' + label + '?')) return;
+  for (const item of items) {
+    item.status = 'APPROVED';
+    checkedIds.delete(item.id);
+  }
+  updateApprovedSnapshot();
   select(selected);
+  if (save()) notice('Đã duyệt ' + label + '.');
+  if (caseDetail.open && current()?.status === 'APPROVED') {
+    ($('write-case-script').disabled ? $('reopen-case') : $('write-case-script')).focus();
+  }
+}
+
+$('approve').onclick = () => {
+  if (!$('approve').disabled) approveCases(state.cases.filter(item => item.status === 'ACCEPTED'));
 };
 
-$('reopen').onclick = () => {
-  if (!state.approved) return;
-  state.approved = null;
-  state.version++;
-  for (const item of state.cases) if (item.status === 'APPROVED') item.status = 'DRAFT';
-  if (save()) notice('Đã mở bản nháp v' + state.version + '.');
-  select(selected);
+$('approve-case').onclick = () => {
+  const item = current();
+  if (item?.status === 'ACCEPTED') approveCases([item]);
+};
+
+$('reopen-case').onclick = () => {
+  const item = current();
+  if (writingScripts || item?.status !== 'APPROVED') return;
+  item.status = 'DRAFT';
+  runSelection.delete(item.id + ' ' + item.title);
+  $('script-note').textContent = '';
+  updateApprovedSnapshot();
+  select(item.id);
+  if (save()) notice('Đã mở lại ' + item.id + ' để sửa.');
+  editor.elements.title.focus();
 };
 
 function download(content, extension, type) {
@@ -1008,8 +1184,9 @@ async function createCases(answers) {
   $('search').value = '';
   $('filter').value = '';
   $('category-filter').value = '';
-  select(state.cases[0].id);
+  select();
   $('confirm-form').hidden = true;
+  $('intake-next').hidden = false;
   intakeStatus('Sẵn sàng review', 'Đã thêm ' + added + ' case chờ review vào ' + activeSlug + '.');
 }
 
@@ -1022,14 +1199,19 @@ function showAnalysis(analysis) {
     const label = document.createElement('label');
     const issue = document.createElement('span');
     issue.textContent = question.issue;
-    const suggestion = document.createElement('small');
-    suggestion.textContent = question.assumption ? 'Giả định đề xuất: ' + question.assumption : '';
+    label.append(issue);
+    for (const note of [question.context, question.assumption && 'Giả định đề xuất: ' + question.assumption]) {
+      if (!note) continue;
+      const help = document.createElement('small');
+      help.textContent = note;
+      label.append(help);
+    }
     const answer = document.createElement('textarea');
     answer.rows = 2;
     answer.required = true;
     answer.value = question.answer || '';
-    answer.placeholder = 'Nhập câu trả lời hoặc ghi rõ giả định bạn đồng ý dùng';
-    label.append(issue, suggestion, answer);
+    answer.placeholder = 'Nhập lựa chọn và điều kiện áp dụng nếu có';
+    label.append(answer);
     return label;
   }));
   $('confirm-form').hidden = false;
@@ -1054,6 +1236,7 @@ intake.onsubmit = async event => {
   if (!slug) return;
   pendingAnalysis = undefined;
   $('confirm-form').hidden = true;
+  $('intake-next').hidden = true;
   setBusy(true);
   try {
     intakeStatus('Đang phân tích', 'Agent đang đọc ' + file.name + ' và xác định các điểm cần xác nhận.');

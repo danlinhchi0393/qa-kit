@@ -68,12 +68,12 @@ Trong thư mục repo đã clone, kiểm tra mình đang đứng ở nhánh `mai
 
 ## 3. Lưu môi trường và tải tài liệu
 
-1. Mở **Cấu hình môi trường**, nhập URL đầy đủ của màn hình cần test, thêm **Mô tả hệ thống** nếu có rồi bấm **Lưu cấu hình**. Với đặc tả đăng nhập Heyword, URL ví dụ là `https://heywordvocab.com/test-login`. Chọn URL QA được cấp nếu bạn định chạy case có gửi form hoặc thay đổi dữ liệu.
-2. Trong **Tính năng trong workspace**, bấm **Tạo tính năng**. Với Heyword, có thể đặt slug `login` và mã `HWL`. Slug dùng chữ thường, số và dấu gạch ngang. Mỗi tính năng dùng một mã riêng gồm 2–10 chữ hoa hoặc số. Mở tính năng rồi chọn file `HEYWORD-TEST-LOGIN-BUSINESS-SPEC.md` trong **Tạo test case từ tài liệu**.
+1. Mở tab **Cấu hình chung**, nhập URL đầy đủ của màn hình cần test, thêm **Mô tả hệ thống** nếu có rồi bấm **Lưu cấu hình**. Với đặc tả đăng nhập Heyword, URL ví dụ là `https://heywordvocab.com/test-login`. Chọn URL QA được cấp nếu bạn định chạy case có gửi form hoặc thay đổi dữ liệu.
+2. Trong tab **Yêu cầu & tài liệu**, bấm **Tạo tính năng**. Với Heyword, có thể đặt slug `login` và mã `HWL`. Slug dùng chữ thường, số và dấu gạch ngang. Mỗi tính năng dùng một mã riêng gồm 2–10 chữ hoa hoặc số. Mở tính năng rồi chọn file `HEYWORD-TEST-LOGIN-BUSINESS-SPEC.md` trong **Tải yêu cầu và xác nhận**.
 3. Bấm **Phân tích tài liệu**. Nếu agent tìm thấy điểm ảnh hưởng đến kết quả mong đợi, nhập câu trả lời cho từng câu. Bạn có thể mở **Yêu cầu đã chuẩn hóa** để kiểm tra hoặc chỉnh nội dung trước khi bấm **Xác nhận và sinh test case**. Khi agent trả về danh sách câu hỏi trống, kit tự chuyển sang bước sinh case.
-4. Khi UI báo **Sẵn sàng review**, kiểm tra danh sách case. Tài liệu đầu vào có thể dùng bố cục hiện có. Các thông tin hữu ích nhất là hành vi, điều kiện, thông báo lỗi và kết quả mong đợi.
+4. Khi UI báo **Sẵn sàng review**, bấm **Mở danh sách test case** để sang tab **Test case & duyệt**. Tài liệu đầu vào có thể dùng bố cục hiện có. Các thông tin hữu ích nhất là hành vi, điều kiện, thông báo lỗi và kết quả mong đợi.
 
-Để chuyển màn hình, chọn tính năng khác trong danh sách. Mỗi tính năng có mục **Tài liệu tính năng**, trạng thái review và lịch sử chạy riêng. Nếu tải đặc tả mới vào cùng tính năng, kit giữ phiên bản đặc tả cũ và thêm các case mới vào review.
+Dùng ô **Tính năng đang mở** để chuyển tính năng. Lựa chọn này áp dụng khi bạn chuyển giữa các tab tài liệu, test case và báo cáo. Mỗi tính năng có tài liệu, trạng thái review và lịch sử chạy riêng. Nếu tải đặc tả mới vào cùng tính năng, kit giữ phiên bản đặc tả cũ và thêm các case mới vào review.
 
 ### Viết mô tả hệ thống
 
@@ -89,15 +89,17 @@ Vài dòng về loại ứng dụng, vai trò, luồng chính và điều quan t
 
 ## 4. Review và duyệt từng đợt
 
-1. Mở các case cần kiểm tra. Đối chiếu yêu cầu liên kết, điều kiện trước, các bước và kết quả mong đợi. Sửa trực tiếp trong phần **Chi tiết test case** nếu cần.
+1. Trong tab **Test case & duyệt**, bấm tên một case để mở **Chi tiết test case**. Đối chiếu yêu cầu liên kết, điều kiện trước, các bước và kết quả mong đợi. Sửa trực tiếp nếu cần. Bấm **Đóng** hoặc phím Esc để trở về danh sách.
 2. Bấm **Chấp nhận case** hoặc tick nhiều dòng rồi bấm **Chấp nhận đã chọn**. Ví dụ, chọn trước hai case kiểm tra ô Username và che ký tự Password.
 3. Bấm **Duyệt 2 case** và xác nhận. Nút hiển thị theo số case đã chấp nhận ở thời điểm đó. Hai case chuyển sang **Đã duyệt**. Các case **Chờ review** có thể được xử lý sau.
 4. Dùng **Tải Markdown** để lấy bản đã duyệt hoặc **Tải JSON** để xem dữ liệu cấu trúc. Nếu duyệt thêm case ở đợt sau, kit tạo phiên bản mới gồm cả case đã duyệt trước và case vừa duyệt.
 
+Để sửa một case đã duyệt, mở chi tiết case đó rồi bấm **Mở lại case này**. Các case khác vẫn giữ trạng thái hiện tại. Sau khi sửa, bấm **Chấp nhận case**, **Duyệt case này** và **Sinh script case này** ngay trong chi tiết. QA Kit cập nhật spec do kit quản lý cho case đó. Nếu case gắn với spec viết tay, sửa spec đó trực tiếp.
+
 ## 5. Sinh script và nhập dữ liệu QC
 
-1. Bấm **Sinh script** ở thanh của bản đã duyệt. Kit lập kế hoạch theo từng case và tạo spec TypeScript tại `tests/qa-kit/`. Case cần thao tác ngoài khả năng hiện tại sẽ hiện lý do để bạn xem lại.
-2. Mở **Dữ liệu kiểm thử**. Mục này xuất hiện khi case sinh ra cần biến dữ liệu hoặc script yêu cầu thêm giá trị. Bạn có thể xem riêng dữ liệu cho **Case đã duyệt** hoặc chuyển sang **Tất cả case**.
+1. Trong tab **Test case & duyệt**, bấm **Sinh script** ở thanh bản đã duyệt. Kit lập kế hoạch theo từng case và tạo spec TypeScript tại `tests/qa-kit/`. Xem đường dẫn spec trong cột **Script Playwright**. Case cần thao tác ngoài khả năng hiện tại sẽ hiện lý do để bạn xem lại.
+2. Trong tab **Chạy test & báo cáo**, mở **Dữ liệu kiểm thử**. Mục này xuất hiện khi case sinh ra cần biến dữ liệu hoặc script yêu cầu thêm giá trị. Bạn có thể xem riêng dữ liệu cho **Case đã duyệt** hoặc chuyển sang **Tất cả case**.
 3. Nhập các giá trị yêu cầu. Kit tự lưu khi bạn rời ô, hoặc bạn có thể bấm **Lưu dữ liệu**. Chờ trạng thái **Đã lưu dữ liệu cho môi trường này** trước khi chạy. Các trường như `QA_LOGIN_PASSWORD` dùng ô nhập kiểu mật khẩu.
 4. Sau khi lưu, ô có thể trở về trống và hiện gợi ý **Đã lưu**. Kit lưu theo URL môi trường. Nếu đổi URL, kiểm tra lại dữ liệu cho môi trường mới.
 
@@ -116,7 +118,9 @@ Phiên chỉ giữ trong bộ nhớ của worker trong lượt chạy. Hỗ tr�
 
 ## 6. Chạy và xem báo cáo
 
-Mở **Báo cáo chung**. Cột **Script Playwright** cho biết case đã có spec hay còn thiếu script hoặc dữ liệu. Cột **Kết quả gần nhất** cho biết case đã chạy và kết quả của lượt đó.
+Trong tab **Chạy test & báo cáo**, bảng **Kết quả kiểm thử** cho biết kết quả chạy gần nhất và lý do nếu case chưa sẵn sàng chạy. Xem trạng thái duyệt và đường dẫn script ở tab **Test case & duyệt**.
+
+Với case **Fail**, bảng hiển thị tóm tắt lỗi và ảnh Playwright nếu lượt chạy ghi được ảnh. Bấm ảnh để xem kích thước đầy đủ hoặc mở **Chi tiết lỗi Playwright** để xem thêm. Để bật ảnh cho script cũ do kit sinh, bấm **Sinh script** một lần rồi chạy lại. Với script viết tay, cấu hình Playwright dùng `screenshot: 'only-on-failure'`. Các lượt chạy cũ chỉ hiển thị ảnh nếu report đã lưu ảnh khi chạy.
 
 | Thao tác | Phạm vi chạy |
 | --- | --- |

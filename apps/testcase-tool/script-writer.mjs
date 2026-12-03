@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { askCodex } from './agent.mjs';
 import { caseSignature, parseMarkdown, sessionRole, validate } from './markdown.mjs';
 import { loadProgress } from './progress.mjs';
-import { writePom } from './pom-writer.mjs';
+import { enableFailureScreenshots, writePom } from './pom-writer.mjs';
 import { dataKey, readWorkspaceFile, root, saveWorkspaceFile } from './workspace.mjs';
 
 const locators = new Set(['label', 'role', 'text', 'testId']);
@@ -144,21 +144,29 @@ export async function writeApprovedScripts(input) {
   if (typeof input?.markdown !== 'string' || !Number.isSafeInteger(input.version) || input.version < 1) throw new Error('Thiếu bản Markdown đã duyệt.');
   const snapshot = parseMarkdown(input.markdown);
   if (snapshot.cases.some(validate)) throw new Error('Bản duyệt còn case chưa hợp lệ.');
+  const scope = input.caseId === undefined ? snapshot.cases : snapshot.cases.filter(item => item.id === input.caseId);
+  if (!scope.length) throw new Error('Case được chọn không nằm trong bản đã duyệt.');
   const environment = await readWorkspaceFile('environment.json', {});
   if (!environment.url) throw new Error('Lưu URL môi trường trước khi sinh script.');
   const defaultPath = new URL(environment.url).pathname;
   const saved = await readWorkspaceFile('scripts.json', {});
   let registry = await readWorkspaceFile('pom.json', { pages: {}, files: {} });
   const { scripts } = await loadProgress();
+  registry = await enableFailureScreenshots(registry, scope.flatMap(item => scripts[identity(item)] || []));
   const generated = [];
   const manual = [];
   const approvals = join(root, '.qa-kit', 'approved');
   const digest = createHash('sha256').update(input.markdown).digest('hex').slice(0, 12);
   await mkdir(approvals, { recursive: true });
   await writeFile(join(approvals, snapshot.code.toLowerCase() + '.v' + input.version + '.' + digest + '.md'), input.markdown);
-  const eligible = snapshot.cases.filter(item => {
+  const eligible = scope.filter(item => {
     const title = identity(item);
     const previous = saved[item.id];
+    const manualScript = input.caseId && !previous && Object.keys(scripts).some(name => name.startsWith(item.id + ' '));
+    if (manualScript) {
+      manual.push({ id: item.id, reason: 'Case dùng script viết tay. Hãy sửa spec hiện có.' });
+      return false;
+    }
     return !scripts[title]?.length || (previous &&
       (previous.signature !== caseSignature(item) || previous.planVersion !== planVersion));
   });

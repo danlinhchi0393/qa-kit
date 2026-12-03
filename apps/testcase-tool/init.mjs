@@ -63,7 +63,7 @@ await Promise.all([
     "  testDir: './tests',",
     '  forbidOnly: Boolean(process.env.CI),',
     "  reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/results.json' }]],",
-    "  use: { baseURL: process.env.BASE_URL, testIdAttribute: 'data-testid' },",
+    "  use: { baseURL: process.env.BASE_URL, testIdAttribute: 'data-testid', screenshot: 'only-on-failure' },",
     "  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],",
     '});',
     '',
