@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { analyze, generate } from './agent.mjs';
+import { archiveSource, getFeature, getFeatureDocument, listFeatures, reserveFeature, saveReview } from './features.mjs';
 import { parseMarkdown, serializeApproved, validate } from './markdown.mjs';
 import { loadProgress } from './progress.mjs';
 import { getRun, listRuns, readHtmlReport, startRun } from './runs.mjs';
@@ -65,6 +66,8 @@ async function agentRequest(req, res) {
       return json(res, 202, { id: previousId });
     }
     if (active) return json(res, 409, { error: 'Agent đang xử lý một yêu cầu. Vui lòng chờ.' });
+    if (!isScripts) await reserveFeature(input.slug, input.code);
+    if (active) return json(res, 409, { error: 'Agent đang xử lý một yêu cầu. Vui lòng chờ.' });
     active = true;
     const id = randomUUID();
     job = { status: 'running' };
@@ -75,9 +78,11 @@ async function agentRequest(req, res) {
       if (isScripts) {
         job.result = await writeApprovedScripts(input);
       } else if (isAnalysis) {
+        await archiveSource(input.slug, input.source);
         await saveFeatureFile(input.slug, 'source.md', input.source);
         job.result = await analyze(input);
         await saveFeatureFile(input.slug, 'requirements.md', job.result.requirements);
+        await saveFeatureFile(input.slug, 'analysis.json', JSON.stringify({ ...job.result, completed: false }));
       } else {
         await saveFeatureFile(input.slug, 'requirements-confirmed.md', input.requirements);
         if (input.answers.every(answer => typeof answer?.issue === 'string' && typeof answer.answer === 'string')) {
@@ -103,6 +108,7 @@ async function agentRequest(req, res) {
         }
         job.result = { markdown: serializeApproved(result).md, categories, quality };
         await saveFeatureFile(input.slug, 'test-cases-draft.md', job.result.markdown);
+        await saveFeatureFile(input.slug, 'analysis.json', JSON.stringify({ completed: true }));
       }
       job.status = 'completed';
     } finally {
@@ -151,7 +157,42 @@ async function runRequest(req, res) {
   }
 }
 
+async function featureRequest(req, res) {
+  try {
+    const [, , , slug, action, name, ...rest] = req.url.split('/');
+    if (req.method === 'GET' && !rest.length) {
+      if (!slug && req.url === '/api/features') return json(res, 200, await listFeatures());
+      if (slug && !action) {
+        const feature = await getFeature(slug);
+        return feature ? json(res, 200, feature) : json(res, 404, { error: 'Không tìm thấy tính năng.' });
+      }
+      if (slug && action === 'documents' && name) {
+        const content = await getFeatureDocument(slug, name);
+        if (content === null) return json(res, 404, { error: 'Không tìm thấy tài liệu.' });
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(content);
+        return;
+      }
+      return json(res, 404, { error: 'Không tìm thấy hồ sơ.' });
+    }
+    if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') {
+      return json(res, 403, { error: 'Yêu cầu phải đến từ QA Kit cục bộ.' });
+    }
+    if (req.method === 'POST' && req.url === '/api/features') {
+      const input = await requestBody(req, 4096);
+      return json(res, 201, await reserveFeature(input?.slug, input?.code));
+    }
+    if (req.method === 'PUT' && slug && !action) return json(res, 200, await saveReview(slug, await requestBody(req, 8 * 1024 * 1024)));
+    return json(res, 405, { error: 'Thao tác không được hỗ trợ.' });
+  } catch (error) {
+    return json(res, 400, { error: error instanceof SyntaxError ? 'Hồ sơ tính năng không hợp lệ.' : error.message });
+  }
+}
+
 createServer(async (req, res) => {
+  if (req.url === '/api/features' || req.url.startsWith('/api/features/')) {
+    await featureRequest(req, res);
+    return;
+  }
   if (req.url === '/api/environment') {
     try {
       if (req.method === 'GET') return json(res, 200, await readEnvironment());

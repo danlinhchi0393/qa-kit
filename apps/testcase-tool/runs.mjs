@@ -38,7 +38,7 @@ export async function getRun(id) {
 export async function listRuns() {
   const entries = await readdir(reports);
   const runs = await Promise.all(entries.filter(name => name.startsWith('ui-run-')).map(name => getRun(name.slice(7))));
-  return runs.filter(Boolean).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 25);
+  return runs.filter(Boolean).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
 async function runPlaywright(run, files, inputs, auth) {

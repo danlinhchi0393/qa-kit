@@ -10,11 +10,26 @@
 <body>
   <header class="top"><div class="brand"><span class="mark" aria-hidden="true">✓</span> QA <span>Kit</span></div><a class="top-note" href="#progress">Báo cáo chung</a></header>
   <main>
-    <div class="breadcrumb">Test cases <span>/</span> login</div>
-    <div class="heading">
+    <section class="panel feature-hub" aria-labelledby="features-title">
+      <div class="panel-head">
+        <h2 id="features-title">Tính năng trong workspace</h2>
+        <div class="actions">
+          <label class="button" for="import">Nhập Markdown</label><input id="import" class="file-input" type="file" accept=".md,text/markdown">
+          <button id="new-feature" class="primary">Tạo tính năng</button>
+        </div>
+      </div>
+      <form id="feature-form" class="setup-form" hidden>
+        <label>Slug tính năng<input name="slug" placeholder="thu-vien" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" required></label>
+        <label>Mã tính năng<input name="code" placeholder="LIB" pattern="[A-Z0-9]{2,10}" maxlength="10" required></label>
+        <button class="primary">Tạo và mở</button>
+      </form>
+      <ul id="feature-list" class="feature-list"></ul>
+      <p id="feature-note" class="setup-note" role="status"></p>
+    </section>
+    <div class="breadcrumb" id="feature-breadcrumb" hidden>Test cases <span>/</span> <strong id="feature-slug"></strong></div>
+    <div class="heading" id="feature-header" hidden>
       <div><h1>Review test case</h1><p><span id="feature-name">Đăng nhập tài khoản test</span> <span class="code" id="feature-code">HWL</span></p></div>
       <div class="actions">
-        <label class="button" for="import">Nhập Markdown</label><input id="import" class="file-input" type="file" accept=".md,text/markdown">
         <button id="approve" class="primary" disabled>Duyệt bộ test</button>
       </div>
     </div>
@@ -43,12 +58,21 @@
         <p id="auth-note" class="setup-note" role="status"></p>
       </details>
     </section>
+    <div id="feature-work" hidden>
+    <section class="panel intake" id="documents" aria-labelledby="documents-title">
+      <div class="panel-head"><h2 id="documents-title">Tài liệu tính năng</h2><span id="document-count" class="code"></span></div>
+      <div class="feature-documents">
+        <ul id="document-list" class="document-list"></ul>
+        <div id="document-view" hidden>
+          <div class="panel-head"><strong id="document-title"></strong><a id="document-download" class="button" download>Tải file</a></div>
+          <pre id="document-body"></pre>
+        </div>
+      </div>
+    </section>
     <section class="panel intake" aria-labelledby="intake-title">
       <div class="panel-head"><h2 id="intake-title">Tạo test case từ tài liệu</h2><span id="intake-state" class="code">Chờ tài liệu</span></div>
       <form id="intake-form">
         <label>Tài liệu nghiệp vụ (.md hoặc .txt)<input id="source" type="file" accept=".md,.txt,text/markdown,text/plain" required></label>
-        <label>Slug<input id="slug" value="login" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" required></label>
-        <label>Feature code<input id="code" value="HWL" pattern="[A-Z0-9]{2,10}" maxlength="10" required></label>
         <button class="primary" id="analyze">Phân tích tài liệu</button>
       </form>
       <p id="intake-notice" role="status" aria-live="polite"></p>
@@ -141,6 +165,7 @@
           <div class="form-actions" id="review-actions"><button id="reject" type="button">Từ chối</button><button class="primary" id="accept" type="button">Chấp nhận case</button></div>
         </form>
       </section>
+    </div>
     </div>
   </main>
 </body>

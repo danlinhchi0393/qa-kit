@@ -84,6 +84,14 @@ fieldset small { color: var(--muted); font-weight: 400; }
 .setup-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: .9rem 1rem; }
 .setup-form label { display: grid; gap: .35rem; flex: 1 1 16rem; font-size: .9rem; font-weight: 600; }
 .setup-form label.system-context { flex-basis: 22rem; }
+.feature-hub { margin-bottom: 1rem; }
+.feature-hub .panel-head { flex-wrap: wrap; }
+.feature-list, .document-list { display: flex; flex-wrap: wrap; gap: .55rem; list-style: none; margin: 0; padding: .85rem 1rem; }
+.feature-list button { display: grid; gap: .25rem; text-align: left; }
+.feature-list button[aria-current="true"], .document-list button[aria-pressed="true"] { background: #dcf3eb; border-color: #376f68; }
+.feature-list small, .document-list li:only-child { color: var(--muted); }
+.feature-documents pre { margin: 0; padding: 1rem; min-height: 6rem; max-height: 26rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f9fc; font-size: .875rem; }
+.feature-documents a.button { color: var(--accent); text-decoration: none; }
 .setup-form small, .setup-note { color: var(--muted); font-weight: 400; }
 .setup-note:not(:empty) { padding: 0 1rem .85rem; font-size: .9rem; }
 .setup-data { margin-bottom: 1rem; }
@@ -106,7 +114,7 @@ fieldset small { color: var(--muted); font-weight: 400; }
 .run-history { border-top: 1px solid var(--line); }
 .run-history summary { cursor: pointer; padding: .9rem 1rem; font-weight: 650; }
 .run-history td a { margin-right: .65rem; color: var(--accent); }
-#intake-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr) minmax(6rem, .8fr) auto; gap: .75rem; align-items: end; padding: 1rem; }
+#intake-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; padding: 1rem; }
 #intake-form label, #questions label, .requirements { display: grid; gap: .35rem; font-weight: 600; font-size: .9rem; }
 #intake-notice:not(:empty) { padding: 0 1rem .85rem; color: var(--muted); }
 #confirm-form { border-top: 1px solid var(--line); padding: 1rem; }

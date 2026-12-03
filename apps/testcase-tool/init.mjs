@@ -36,7 +36,7 @@ await Promise.all([
   ...['docs', 'requirements', 'test-cases', 'tests', 'reports', '.qa-kit'].map(name => mkdir(join(destination, name), { recursive: true })),
 ]);
 const assets = ['agent.mjs', 'app.mjs', 'index.html', 'markdown.mjs', 'progress.mjs', 'runs.mjs',
-  'server.mjs', 'style.css', 'script-writer.mjs', 'workspace.mjs', 'runtime.ts', 'auth-fixture.ts', 'pom-writer.mjs', 'init.mjs'];
+  'server.mjs', 'style.css', 'script-writer.mjs', 'workspace.mjs', 'features.mjs', 'runtime.ts', 'auth-fixture.ts', 'pom-writer.mjs', 'init.mjs'];
 await Promise.all([
   ...assets.map(name => cp(join(source, 'apps', 'testcase-tool', name), join(kit, name))),
   ...['analyze-requirements', 'design-test-cases', 'write-playwright-test'].map(name =>

@@ -48,7 +48,7 @@ $env:PORT = '4322'
 npm run init -- ../qa-workspace-heyword --start
 ```
 
-Mở URL mà terminal in ra. Cổng đã chọn ảnh hưởng đến vùng lưu trạng thái review của trình duyệt, nên dùng lại cùng URL và cùng hồ sơ trình duyệt khi làm tiếp workspace đó.
+Mở URL mà terminal in ra. Khi làm tiếp, khởi động QA Kit từ đúng thư mục workspace. Test case và bản duyệt được lưu trong workspace, nên bạn có thể mở lại chúng qua trình duyệt khác trên cùng máy.
 
 ### Tạo workspace trước và khởi động sau
 
@@ -69,9 +69,11 @@ Trong thư mục repo đã clone, kiểm tra mình đang đứng ở nhánh `mai
 ## 3. Lưu môi trường và tải tài liệu
 
 1. Mở **Cấu hình môi trường**, nhập URL đầy đủ của màn hình cần test, thêm **Mô tả hệ thống** nếu có rồi bấm **Lưu cấu hình**. Với đặc tả đăng nhập Heyword, URL ví dụ là `https://heywordvocab.com/test-login`. Chọn URL QA được cấp nếu bạn định chạy case có gửi form hoặc thay đổi dữ liệu.
-2. Trong **Tạo test case từ tài liệu**, chọn file đặc tả. Với Heyword, có thể dùng `HEYWORD-TEST-LOGIN-BUSINESS-SPEC.md`, đặt slug `login` và feature code `HWL`. Slug dùng chữ thường, số và dấu gạch ngang. Feature code dùng 2–10 ký tự viết hoa hoặc số.
+2. Trong **Tính năng trong workspace**, bấm **Tạo tính năng**. Với Heyword, có thể đặt slug `login` và mã `HWL`. Slug dùng chữ thường, số và dấu gạch ngang. Mỗi tính năng dùng một mã riêng gồm 2–10 chữ hoa hoặc số. Mở tính năng rồi chọn file `HEYWORD-TEST-LOGIN-BUSINESS-SPEC.md` trong **Tạo test case từ tài liệu**.
 3. Bấm **Phân tích tài liệu**. Nếu agent tìm thấy điểm ảnh hưởng đến kết quả mong đợi, nhập câu trả lời cho từng câu. Bạn có thể mở **Yêu cầu đã chuẩn hóa** để kiểm tra hoặc chỉnh nội dung trước khi bấm **Xác nhận và sinh test case**. Khi agent trả về danh sách câu hỏi trống, kit tự chuyển sang bước sinh case.
 4. Khi UI báo **Sẵn sàng review**, kiểm tra danh sách case. Tài liệu đầu vào có thể dùng bố cục hiện có. Các thông tin hữu ích nhất là hành vi, điều kiện, thông báo lỗi và kết quả mong đợi.
+
+Để chuyển màn hình, chọn tính năng khác trong danh sách. Mỗi tính năng có mục **Tài liệu tính năng**, trạng thái review và lịch sử chạy riêng. Nếu tải đặc tả mới vào cùng tính năng, kit giữ phiên bản đặc tả cũ và thêm các case mới vào review.
 
 ### Viết mô tả hệ thống
 
@@ -141,12 +143,12 @@ Kiểm tra **URL môi trường** trong **Quản lý chạy test**, bấm thao t
 | `src/pages/qa-kit/` | BasePage và Page Object theo màn hình, chứa locator và thao tác dùng chung |
 | `src/fixtures/qa-kit.ts` và `src/utils/qa-kit-test-data.ts` | Fixture Page Object có kiểu và lớp đọc dữ liệu theo tên tham chiếu |
 | `tests/qa-kit/*.spec.ts` | Một spec cho mỗi case đã duyệt, chứa luồng, assertion và fixture setup/teardown riêng nếu cần |
-| `.qa-kit/features/<slug>/` | Tài liệu đã tải, yêu cầu chuẩn hóa, câu trả lời xác nhận và bản case sinh ban đầu |
+| `.qa-kit/features/<slug>/` | Các phiên bản đặc tả, yêu cầu, câu trả lời xác nhận, trạng thái review và các bản duyệt của tính năng |
 | `.qa-kit/approved/` | Bản Markdown mà kit đã dùng để sinh script |
 | `.qa-kit/environment.json` và `.qa-kit/data.json` | URL và dữ liệu QC của workspace |
 | `reports/ui-run-<id>/` | Bản duyệt dùng trong lượt chạy, kết quả JSON và `html/index.html` |
 
-Trạng thái chỉnh sửa và chọn duyệt hiện lưu trong trình duyệt. Để tiếp tục, mở cùng workspace, cùng cổng và cùng hồ sơ trình duyệt. Khi cần mang các case đã duyệt sang trình duyệt khác, dùng bản Markdown tải xuống và nút **Nhập Markdown**. Các case nhập lại sẽ vào trạng thái **Chờ review**.
+Để tiếp tục, khởi động lại cùng workspace và mở tính năng cần dùng. Trình duyệt nhớ tính năng mở gần nhất. Khi cần mang case sang một workspace khác, dùng bản Markdown tải xuống và nút **Nhập Markdown**. Case mới nhập vào **Chờ review**.
 
 Khi case được duyệt có mục `[TEARDOWN]` trong Precondition, kit chỉ sinh cleanup nếu agent lập được kế hoạch để khôi phục đúng phần dữ liệu của case. Các bước setup và teardown chạy qua cùng fixture Playwright. Nếu một file do kit quản lý đã được sửa tay và lần sinh mới cần sửa file đó, kit báo xung đột để QC rà soát. Bấm **Sinh script** với bản đã duyệt để cập nhật spec sinh theo mẫu cũ sang POM. Spec viết tay nằm ngoài các file do kit quản lý vẫn có thể dùng riêng.
 

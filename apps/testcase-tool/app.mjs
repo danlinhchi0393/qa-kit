@@ -4,8 +4,17 @@ const $ = id => document.getElementById(id);
 const labels = { DRAFT: 'Chờ review', ACCEPTED: 'Chấp nhận', REJECTED: 'Từ chối', APPROVED: 'Đã duyệt' };
 const categoryLabels = { UI: 'Giao diện', LOGIC: 'Logic nghiệp vụ', INTEGRATION: 'Tích hợp', OTHER: 'Khác' };
 const storageKey = 'heyword-qa-review-v1';
+const activeKey = 'qa-kit-active-feature';
 const editor = $('editor');
 let state;
+let activeSlug = '';
+let features = [];
+let featureStamp = 0;
+let saveTimer;
+let queuedReview;
+let saveQueue = Promise.resolve();
+let switchingFeature = false;
+let documentRequest = 0;
 let selected;
 const checkedIds = new Set();
 let visibleIds = [];
@@ -29,15 +38,218 @@ function categoryOf(item) {
   return 'OTHER';
 }
 
-function save() {
+const featurePath = slug => '/api/features/' + encodeURIComponent(slug);
+const mirrorKey = slug => 'qa-kit-review-pending/' + slug;
+
+function localRead(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+
+function localWrite(key, value) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    return true;
-  } catch {
-    notice('Không lưu được trong trình duyệt. Hãy tải bản duyệt trước khi đóng trang.');
-    return false;
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* The workspace remains the primary storage. */ }
+}
+
+const featureNote = message => { $('feature-note').textContent = message; };
+
+function save() {
+  if (!activeSlug) return false;
+  featureStamp = Math.max(Date.now(), featureStamp + 1);
+  queuedReview = { slug: activeSlug, stamp: featureStamp, state: structuredClone(state) };
+  localWrite(mirrorKey(activeSlug), queuedReview);
+  clearTimeout(saveTimer);
+  featureNote('Đang lưu review vào workspace…');
+  saveTimer = setTimeout(() => void flushReview().catch(() => {}), 250);
+  return true;
+}
+
+function flushReview() {
+  clearTimeout(saveTimer);
+  if (!queuedReview) return saveQueue;
+  const job = queuedReview;
+  queuedReview = null;
+  saveQueue = saveQueue.catch(() => {}).then(async () => {
+    try {
+      const result = await fetchRun(featurePath(job.slug), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stamp: job.stamp, state: job.state }),
+      });
+      if (localRead(mirrorKey(job.slug))?.stamp === job.stamp) localWrite(mirrorKey(job.slug), null);
+      features = features.filter(feature => feature.slug !== job.slug);
+      features.unshift({
+        slug: job.slug, code: job.state.code, total: job.state.cases.length,
+        approved: job.state.cases.filter(item => item.status === 'APPROVED').length,
+        documents: result.documents.length, stamp: job.stamp,
+      });
+      if (activeSlug === job.slug) {
+        renderDocuments(result.documents);
+        if (featureStamp === job.stamp) featureNote('Đã lưu review trong workspace.');
+      }
+      renderFeatures();
+    } catch (error) {
+      if (!queuedReview && activeSlug === job.slug) queuedReview = job;
+      featureNote('Lưu review chưa hoàn tất. ' + error.message);
+      throw error;
+    }
+  });
+  return saveQueue;
+}
+
+function blankState(code = 'QA', title = '') {
+  return { code, name: title, header: '# Test cases' + (title ? ' — ' + title : ''), cases: [], next: 1, version: 1, approved: null };
+}
+
+function renderFeatures() {
+  const rows = $('feature-list');
+  rows.replaceChildren();
+  $('new-feature').disabled = switchingFeature || busy || writingScripts;
+  $('feature-work').inert = switchingFeature;
+  $('feature-header').inert = switchingFeature;
+  for (const feature of features) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.setAttribute('aria-current', String(feature.slug === activeSlug));
+    button.disabled = switchingFeature || busy || writingScripts;
+    button.textContent = feature.slug + ' · ' + feature.code;
+    const details = document.createElement('small');
+    details.textContent = feature.total + ' case · ' + feature.approved + ' đã duyệt · ' + feature.documents + ' tài liệu';
+    button.append(details);
+    button.onclick = () => void selectFeature(feature.slug);
+    row.append(button);
+    rows.append(row);
+  }
+  if (!rows.children.length) {
+    const row = document.createElement('li');
+    row.textContent = 'Chưa có tính năng. Tạo tính năng để tải đặc tả hoặc nhập một bộ case Markdown.';
+    rows.append(row);
   }
 }
+
+function renderDocuments(files) {
+  const list = $('document-list');
+  list.replaceChildren();
+  $('document-count').textContent = files.length + ' tài liệu';
+  for (const file of files) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.textContent = file.label;
+    button.setAttribute('aria-pressed', String($('document-view').dataset.name === file.name));
+    button.dataset.document = file.name;
+    button.onclick = () => void openDocument(file);
+    item.append(button);
+    list.append(item);
+  }
+  if (!files.length) {
+    const item = document.createElement('li');
+    item.textContent = 'Đặc tả, xác nhận và các bản đã duyệt sẽ xuất hiện tại đây.';
+    list.append(item);
+  }
+}
+
+async function openDocument(file) {
+  const marker = ++documentRequest;
+  const url = featurePath(activeSlug) + '/documents/' + encodeURIComponent(file.name);
+  $('document-view').hidden = false;
+  $('document-view').dataset.name = file.name;
+  $('document-title').textContent = file.label;
+  $('document-download').href = url;
+  $('document-download').download = file.name;
+  $('document-body').textContent = 'Đang mở tài liệu…';
+  for (const button of $('document-list').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.document === file.name));
+  }
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Không mở được tài liệu.');
+    const content = await response.text();
+    if (marker === documentRequest) $('document-body').textContent = content;
+  } catch (error) {
+    if (marker === documentRequest) $('document-body').textContent = error.message;
+  }
+}
+
+function activateFeature(feature) {
+  documentRequest++;
+  $('document-view').hidden = true;
+  delete $('document-view').dataset.name;
+  activeSlug = feature?.slug || '';
+  const mirror = activeSlug ? localRead(mirrorKey(activeSlug)) : null;
+  const restore = mirror && mirror.stamp > (feature?.stamp || 0);
+  state = restore ? mirror.state : feature?.state || blankState();
+  featureStamp = restore ? mirror.stamp : feature?.stamp || 0;
+  localWrite(activeKey, activeSlug || null);
+  for (const id of ['feature-breadcrumb', 'feature-header', 'feature-work']) $(id).hidden = !activeSlug;
+  $('feature-slug').textContent = activeSlug;
+  $('source').value = '';
+  for (const id of ['search', 'filter', 'category-filter']) $(id).value = '';
+  $('script-note').textContent = '';
+  $('data-note').textContent = '';
+  $('run-message').textContent = '';
+  dataSignature = '';
+  checkedIds.clear();
+  runSelection.clear();
+  pendingAnalysis = state.pendingAnalysis || (feature?.analysis?.completed === false ? feature.analysis : null);
+  $('confirm-form').hidden = true;
+  if (pendingAnalysis) {
+    showAnalysis(pendingAnalysis);
+    intakeStatus('Chờ xác nhận', 'Tiếp tục xác nhận yêu cầu của tính năng này.');
+  } else {
+    intakeStatus(state.cases.length ? 'Sẵn sàng review' : 'Chờ tài liệu', '');
+  }
+  notice('');
+  renderDocuments(feature?.documents || []);
+  select(state.cases[0]?.id);
+  renderRunHistory();
+  renderFeatures();
+  if (restore) save();
+}
+
+async function selectFeature(slug) {
+  if (busy || writingScripts || switchingFeature || activeSlug === slug) return;
+  switchingFeature = true;
+  renderFeatures();
+  try {
+    await flushReview();
+    activateFeature(await fetchRun(featurePath(slug)));
+    featureNote('');
+  } catch (error) { featureNote(error.message); }
+  finally {
+    switchingFeature = false;
+    renderFeatures();
+  }
+}
+
+$('new-feature').onclick = () => {
+  const form = $('feature-form');
+  form.hidden = !form.hidden;
+  if (!form.hidden) form.elements.slug.focus();
+};
+
+$('feature-form').onsubmit = async event => {
+  event.preventDefault();
+  if (busy || writingScripts || switchingFeature) return;
+  const form = event.target;
+  switchingFeature = true;
+  renderFeatures();
+  try {
+    await flushReview();
+    const values = Object.fromEntries(new FormData(form));
+    const feature = await fetchRun('/api/features', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+    });
+    features = await fetchRun('/api/features');
+    activateFeature(feature);
+    form.reset();
+    form.hidden = true;
+    featureNote('Đang mở ' + feature.slug + '.');
+  } catch (error) { featureNote(error.message); }
+  finally {
+    switchingFeature = false;
+    renderFeatures();
+  }
+};
 
 function renderList() {
   $('feature-code').textContent = state.code;
@@ -282,19 +494,22 @@ $('data-form').addEventListener('focusout', event => {
 
 $('write-scripts').onclick = async () => {
   if (writingScripts || !state.approved || !environment.url) return;
+  const approved = state.approved;
   writingScripts = true;
   renderSetup();
+  renderFeatures();
   $('script-note').textContent = 'Agent đang lập kế hoạch từ bản đã duyệt và tạo spec Playwright…';
   try {
+    await flushReview();
     const result = await agentRequest('scripts', {
-      markdown: state.approved.md, version: state.approved.json.document.version,
+      markdown: approved.md, version: approved.json.document.version,
     });
     const messages = [result.generated.length ? 'Đã tạo ' + result.generated.length + ' script.' : 'Không có script mới.'];
     for (const item of result.manual) messages.push(item.id + ' · ' + item.reason);
     $('script-note').textContent = messages.join(' ');
     await refreshProgress();
   } catch (error) { $('script-note').textContent = error.message; }
-  finally { writingScripts = false; renderSetup(); }
+  finally { writingScripts = false; renderSetup(); renderFeatures(); }
 };
 
 function renderProgress() {
@@ -454,7 +669,7 @@ async function watchRun(id) {
   try {
     while (true) {
       const current = await fetchRun('/api/runs/' + encodeURIComponent(id));
-      $('run-message').textContent = runSummary(current);
+      if (current.code === state.code) $('run-message').textContent = runSummary(current);
       if (current.status !== 'running') break;
       await new Promise(resolve => setTimeout(resolve, 1500));
     }
@@ -469,6 +684,8 @@ async function watchRun(id) {
 
 async function launchRun(mode, previous) {
   if (running || !state.approved) return;
+  const approved = state.approved;
+  const choices = [...runSelection];
   const url = previous?.url || $('run-url').value.trim();
   if (!url || (!previous && !$('run-url').reportValidity())) {
     $('run-message').textContent = 'Nhập URL môi trường trước khi chạy.';
@@ -483,12 +700,13 @@ async function launchRun(mode, previous) {
   updateRunControls();
   $('run-message').textContent = 'Đang khởi động Playwright…';
   try {
+    await flushReview();
     const run = await fetchRun('/api/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        mode, url, version: state.approved.json.document.version, markdown: state.approved.md,
-        previousId: previous?.id, titles: [...runSelection],
+        mode, url, version: approved.json.document.version, markdown: approved.md,
+        previousId: previous?.id, titles: choices,
       }),
     });
     runHistory.unshift(run);
@@ -621,7 +839,7 @@ editor.addEventListener('input', event => {
   else if (fields.includes(name)) item.values[name] = value;
   else return;
   item.status = 'DRAFT';
-  if (save()) notice('Đã lưu bản nháp trong trình duyệt.');
+  if (save()) notice('Bản nháp đã được cập nhật.');
   renderList();
 });
 $('accept').onclick = () => review('ACCEPTED');
@@ -642,13 +860,22 @@ $('import').onchange = async event => {
   const input = event.target;
   try {
     const file = input.files[0];
-    if (!file) return;
+    if (!file || busy || writingScripts || switchingFeature) return;
     if (!file.name.toLowerCase().endsWith('.md') || file.size > 2 * 1024 * 1024) throw new Error('Chọn file .md tối đa 2 MB.');
     const next = parseMarkdown(await file.text());
-    if (!window.confirm('Thay bộ test đang mở bằng ' + file.name + '?')) return;
-    state = next;
+    const target = features.find(feature => feature.code === next.code);
+    const slug = target?.slug || slugFromState(next);
+    await flushReview();
+    if (slug !== activeSlug) {
+      const feature = await fetchRun('/api/features', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, code: next.code }),
+      });
+      features = await fetchRun('/api/features');
+      activateFeature(feature);
+    }
+    const added = mergeCases(next);
     checkedIds.clear();
-    if (save()) notice('Đã nhập ' + file.name);
+    if (save()) notice('Đã thêm ' + added + ' case từ ' + file.name + '.');
     select(state.cases[0].id);
   } catch (error) {
     notice(error.message);
@@ -656,6 +883,32 @@ $('import').onchange = async event => {
     input.value = '';
   }
 };
+
+function slugFromState(model) {
+  const value = model.name || model.header.match(/^# Test cases\s+[—–-]\s+([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/m)?.[1] || model.code.toLowerCase();
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80 ? value : model.code.toLowerCase();
+}
+
+function mergeCases(incoming) {
+  if (incoming.code !== state.code) throw new Error('Mã case không thuộc tính năng đang mở.');
+  const ids = new Set(state.cases.map(item => item.id));
+  const signature = item => item.title + '\n' + caseSignature(item);
+  const existing = new Set(state.cases.map(signature));
+  const additions = [];
+  let next = Math.max(state.next, incoming.next);
+  for (const item of incoming.cases) {
+    const key = signature(item);
+    if (existing.has(key)) continue;
+    const id = ids.has(item.id) ? 'TC-' + state.code + '-' + String(next++).padStart(3, '0') : item.id;
+    if (!/^TC-[A-Z0-9]+-\d{3}$/.test(id)) throw new Error('Đã hết ID ba chữ số cho tính năng này.');
+    ids.add(id);
+    existing.add(key);
+    additions.push({ ...item, id, status: 'DRAFT' });
+  }
+  state.cases.push(...additions);
+  state.next = next;
+  return additions.length;
+}
 
 $('approve').onclick = () => {
   if ($('approve').disabled) return;
@@ -739,16 +992,17 @@ async function agentRequest(endpoint, payload) {
   throw new Error('Chờ agent quá thời gian. Vui lòng thử lại.');
 }
 
-async function createCases(analysis, answers) {
+async function createCases(answers) {
   intakeStatus('Đang sinh test case', 'Agent đang thiết kế test case từ yêu cầu đã xác nhận.');
   const { markdown, categories, quality } = await agentRequest('generate', {
-    slug: analysis.slug, code: analysis.code, requirements: $('requirements').value, answers,
+    slug: activeSlug, code: state.code, requirements: $('requirements').value, answers,
   });
   const next = parseMarkdown(markdown);
-  next.quality = quality;
   for (const item of next.cases) item.category = categories?.[item.id] || categoryOf(item);
-  next.name = analysis.slug;
-  state = next;
+  const added = mergeCases(next);
+  state.quality = quality;
+  state.pendingAnalysis = null;
+  pendingAnalysis = null;
   checkedIds.clear();
   save();
   $('search').value = '';
@@ -756,7 +1010,7 @@ async function createCases(analysis, answers) {
   $('category-filter').value = '';
   select(state.cases[0].id);
   $('confirm-form').hidden = true;
-  intakeStatus('Sẵn sàng review', 'Đã sinh ' + state.cases.length + ' test case. Các case đang chờ review.');
+  intakeStatus('Sẵn sàng review', 'Đã thêm ' + added + ' case chờ review vào ' + activeSlug + '.');
 }
 
 function showAnalysis(analysis) {
@@ -773,6 +1027,7 @@ function showAnalysis(analysis) {
     const answer = document.createElement('textarea');
     answer.rows = 2;
     answer.required = true;
+    answer.value = question.answer || '';
     answer.placeholder = 'Nhập câu trả lời hoặc ghi rõ giả định bạn đồng ý dùng';
     label.append(issue, suggestion, answer);
     return label;
@@ -784,6 +1039,7 @@ function setBusy(value) {
   busy = value;
   for (const element of intake.elements) element.disabled = value;
   for (const element of $('confirm-form').elements) element.disabled = value;
+  renderFeatures();
 }
 
 intake.onsubmit = async event => {
@@ -793,8 +1049,9 @@ intake.onsubmit = async event => {
   if (!file || !/\.(md|txt)$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
     return intakeStatus('Tệp không hợp lệ', 'Chọn tệp .md hoặc .txt tối đa 2 MB.');
   }
-  const slug = $('slug').value;
-  const code = $('code').value;
+  const slug = activeSlug;
+  const code = state.code;
+  if (!slug) return;
   pendingAnalysis = undefined;
   $('confirm-form').hidden = true;
   setBusy(true);
@@ -804,10 +1061,12 @@ intake.onsubmit = async event => {
     const result = await agentRequest('analyze', { source, slug, code });
     pendingAnalysis = { ...result, slug, code };
     showAnalysis(pendingAnalysis);
+    state.pendingAnalysis = pendingAnalysis;
+    save();
     if (result.questions.length) {
       intakeStatus('Chờ xác nhận', 'Trả lời các câu hỏi bên dưới để agent sinh test case.');
     } else {
-      await createCases(pendingAnalysis, []);
+      await createCases([]);
     }
   } catch (error) {
     intakeStatus('Xử lý thất bại', error.message);
@@ -824,7 +1083,7 @@ $('confirm-form').onsubmit = async event => {
   const answers = pendingAnalysis.questions.map(({ issue }, index) => ({ issue, answer: responses[index] }));
   setBusy(true);
   try {
-    await createCases(pendingAnalysis, answers);
+    await createCases(answers);
   } catch (error) {
     intakeStatus('Sinh test case thất bại', error.message);
   } finally {
@@ -832,29 +1091,43 @@ $('confirm-form').onsubmit = async event => {
   }
 };
 
+$('confirm-form').oninput = () => {
+  if (!pendingAnalysis || busy) return;
+  const values = [...$('questions').querySelectorAll('textarea')].map(input => input.value);
+  state.pendingAnalysis = {
+    ...pendingAnalysis, requirements: $('requirements').value,
+    questions: pendingAnalysis.questions.map((question, index) => ({ ...question, answer: values[index] })),
+  };
+  save();
+};
+
 try {
-  state = JSON.parse(localStorage.getItem(storageKey));
-  if (state?.approved) {
-    const publishedIds = new Set(state.approved.json.testcases.map(item => item.id));
-    for (const item of state.cases) if (publishedIds.has(item.id)) item.status = 'APPROVED';
+  features = await fetchRun('/api/features');
+  let legacy = localRead(storageKey);
+  if (!legacy && !features.length) {
+    const sample = await fetch('/login.md');
+    if (sample.ok) legacy = parseMarkdown(await sample.text());
   }
-} catch {
-  // The repository sample is available when local storage is blocked or invalid.
-}
-try {
-  if (!state) {
-    const response = await fetch('/login.md');
-    if (response.status === 404) state = { code: 'QA', cases: [], next: 1, version: 1, header: '# Test cases' };
-    else {
-      if (!response.ok) throw new Error('Không tải được mẫu đăng nhập. Bạn có thể nhập file Markdown.');
-      state = parseMarkdown(await response.text());
+  if (legacy?.cases?.length) {
+    const slug = features.find(feature => feature.code === legacy.code)?.slug || slugFromState(legacy);
+    const stored = features.find(feature => feature.slug === slug);
+    if ((!stored || !stored.stamp) && (!stored || stored.code === legacy.code)) {
+      if (legacy.approved) {
+        const ids = new Set(legacy.approved.json.testcases.map(item => item.id));
+        for (const item of legacy.cases) if (ids.has(item.id)) item.status = 'APPROVED';
+      }
+      await fetchRun(featurePath(slug), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stamp: Date.now(), state: legacy }),
+      });
+      features = await fetchRun('/api/features');
     }
   }
-  select(state.cases[0]?.id);
+  const choice = features.find(feature => feature.slug === localRead(activeKey)) || features[0];
+  activateFeature(choice ? await fetchRun(featurePath(choice.slug)) : null);
 } catch (error) {
-  notice(error.message);
-  state = { code: 'HWL', cases: [], next: 1, version: 1, header: '# Test cases — login' };
-  select();
+  activateFeature(null);
+  featureNote(error.message);
 }
 void refreshProgress();
 void fetchRun('/api/environment').then(result => {
