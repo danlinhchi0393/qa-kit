@@ -1,0 +1,7 @@
+/node_modules/
+/.qa-kit/
+/.env
+/.env.*
+/reports/
+/playwright-report/
+/test-results/
