@@ -1,6 +1,34 @@
 export const fields = ['REQ', 'Priority', 'Type', 'Technique', 'Precondition', 'Data', 'Steps', 'Expected'];
+export const roleKey = /^[a-z][a-z0-9-]{0,31}$/;
+export const sessionRole = item => /^\s*\[SESSION:\s*([a-z][a-z0-9-]{0,31})\s*\]/mi.exec(item.values.Precondition || '')?.[1].toLowerCase() || '';
+export const authKeys = role => ['USERNAME', 'PASSWORD'].map(field => 'AUTH_' + role.toUpperCase().replaceAll('-', '_') + '_' + field);
 export const inputKeys = item => [...new Set((item.values.Data || '').match(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b/g) || [])];
 export const caseSignature = item => JSON.stringify(Object.fromEntries(fields.map(field => [field, item.values[field]?.trim()])));
+export const requirementRow = /^\s*\|\s*(REQ-[A-Z0-9]+-\d{3})\s*\|/;
+export const requirementIds = markdown => [...new Set(markdown.split(/\r?\n/).map(line => requirementRow.exec(line)?.[1]).filter(Boolean))];
+
+export function checkCoverage(cases, requirements) {
+  const unique = new Map();
+  for (const original of cases) {
+    const refs = original.values.REQ.split(/[,;]/).map(ref => ref.trim());
+    const key = JSON.stringify(['Precondition', 'Data', 'Steps', 'Expected'].map(name => original.values[name].trim()));
+    const previous = unique.get(key);
+    if (!previous) {
+      unique.set(key, { ...original, values: { ...original.values, REQ: [...new Set(refs)].join(', ') } });
+      continue;
+    }
+    previous.values.REQ = [...new Set([...previous.values.REQ.split(', '), ...refs])].join(', ');
+    if (original.values.Priority < previous.values.Priority) previous.values.Priority = original.values.Priority;
+    if (original.values.Type === 'smoke') previous.values.Type = 'smoke';
+    if (original.title.endsWith('[ASSUMPTION]') && !previous.title.endsWith('[ASSUMPTION]')) previous.title += ' [ASSUMPTION]';
+  }
+  const merged = [...unique.values()];
+  const covered = new Set(merged.flatMap(item => item.values.REQ.split(', ')));
+  return {
+    cases: merged,
+    quality: { duplicates: cases.length - merged.length, checked: requirements.length, uncovered: requirements.filter(id => !covered.has(id)) },
+  };
+}
 
 export function parseMarkdown(markdown) {
   const sections = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { basePage, dataSource } from './pom-writer.mjs';
 
 const [directory, ...flags] = process.argv.slice(2);
 if (!directory || flags.some(flag => !['--start', '--no-install'].includes(flag)) ||
@@ -26,13 +27,16 @@ const manifest = {
   devDependencies: Object.fromEntries(dependencies.map(name => [name, lock.packages['node_modules/' + name].version])),
 };
 
+await mkdir(join(destination, 'src'), { recursive: true });
 await Promise.all([
   mkdir(kit, { recursive: true }),
   mkdir(join(destination, 'src', 'fixtures'), { recursive: true }),
+  mkdir(join(destination, 'src', 'pages', 'qa-kit'), { recursive: true }),
+  mkdir(join(destination, 'src', 'utils'), { recursive: true }),
   ...['docs', 'requirements', 'test-cases', 'tests', 'reports', '.qa-kit'].map(name => mkdir(join(destination, name), { recursive: true })),
 ]);
 const assets = ['agent.mjs', 'app.mjs', 'index.html', 'markdown.mjs', 'progress.mjs', 'runs.mjs',
-  'server.mjs', 'style.css', 'script-writer.mjs', 'workspace.mjs', 'runtime.ts', 'init.mjs'];
+  'server.mjs', 'style.css', 'script-writer.mjs', 'workspace.mjs', 'runtime.ts', 'auth-fixture.ts', 'pom-writer.mjs', 'init.mjs'];
 await Promise.all([
   ...assets.map(name => cp(join(source, 'apps', 'testcase-tool', name), join(kit, name))),
   ...['analyze-requirements', 'design-test-cases', 'write-playwright-test'].map(name =>
@@ -43,12 +47,14 @@ await Promise.all([
   ].join('\n')),
   writeFile(join(destination, '.qa-kit', 'environment.json'), '{"url":""}\n'),
   writeFile(join(destination, 'src', 'fixtures', 'index.ts'), "export { test, expect } from '@playwright/test';\n"),
+  writeFile(join(destination, 'src', 'pages', 'qa-kit', 'BasePage.ts'), basePage),
+  writeFile(join(destination, 'src', 'utils', 'qa-kit-test-data.ts'), dataSource),
   writeFile(join(destination, 'tsconfig.json'), JSON.stringify({
     compilerOptions: {
       target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true,
       types: ['node'], skipLibCheck: true, noEmit: true,
     },
-    include: ['playwright.config.ts', 'tests', 'src', 'apps/testcase-tool/runtime.ts'],
+    include: ['playwright.config.ts', 'tests', 'src', 'apps/testcase-tool/*.ts'],
   }, null, 2) + '\n'),
   writeFile(join(destination, 'playwright.config.ts'), [
     "import { defineConfig, devices } from '@playwright/test';",

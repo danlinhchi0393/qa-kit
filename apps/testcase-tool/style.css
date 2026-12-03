@@ -83,6 +83,7 @@ fieldset small { color: var(--muted); font-weight: 400; }
 .intake { margin-top: 1.25rem; }
 .setup-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: .9rem 1rem; }
 .setup-form label { display: grid; gap: .35rem; flex: 1 1 16rem; font-size: .9rem; font-weight: 600; }
+.setup-form label.system-context { flex-basis: 22rem; }
 .setup-form small, .setup-note { color: var(--muted); font-weight: 400; }
 .setup-note:not(:empty) { padding: 0 1rem .85rem; font-size: .9rem; }
 .setup-data { margin-bottom: 1rem; }

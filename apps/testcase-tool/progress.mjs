@@ -86,5 +86,6 @@ export async function loadProgress() {
     results: Object.fromEntries(results),
     requirements: Object.fromEntries(plans.map(plan => [plan.title, plan.keys])),
     signatures: Object.fromEntries(plans.map(plan => [plan.title, plan.signature])),
+    authRoles: Object.fromEntries(plans.filter(plan => plan.role).map(plan => [plan.title, plan.role])),
   };
 }

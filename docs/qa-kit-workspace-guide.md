@@ -68,10 +68,22 @@ Trong thư mục repo đã clone, kiểm tra mình đang đứng ở nhánh `mai
 
 ## 3. Lưu môi trường và tải tài liệu
 
-1. Mở **Cấu hình môi trường**, nhập URL đầy đủ của màn hình cần test rồi bấm **Lưu URL**. Với đặc tả đăng nhập Heyword, URL ví dụ là `https://heywordvocab.com/test-login`. Chọn URL QA được cấp nếu bạn định chạy case có gửi form hoặc thay đổi dữ liệu.
+1. Mở **Cấu hình môi trường**, nhập URL đầy đủ của màn hình cần test, thêm **Mô tả hệ thống** nếu có rồi bấm **Lưu cấu hình**. Với đặc tả đăng nhập Heyword, URL ví dụ là `https://heywordvocab.com/test-login`. Chọn URL QA được cấp nếu bạn định chạy case có gửi form hoặc thay đổi dữ liệu.
 2. Trong **Tạo test case từ tài liệu**, chọn file đặc tả. Với Heyword, có thể dùng `HEYWORD-TEST-LOGIN-BUSINESS-SPEC.md`, đặt slug `login` và feature code `HWL`. Slug dùng chữ thường, số và dấu gạch ngang. Feature code dùng 2–10 ký tự viết hoa hoặc số.
 3. Bấm **Phân tích tài liệu**. Nếu agent tìm thấy điểm ảnh hưởng đến kết quả mong đợi, nhập câu trả lời cho từng câu. Bạn có thể mở **Yêu cầu đã chuẩn hóa** để kiểm tra hoặc chỉnh nội dung trước khi bấm **Xác nhận và sinh test case**. Khi agent trả về danh sách câu hỏi trống, kit tự chuyển sang bước sinh case.
 4. Khi UI báo **Sẵn sàng review**, kiểm tra danh sách case. Tài liệu đầu vào có thể dùng bố cục hiện có. Các thông tin hữu ích nhất là hành vi, điều kiện, thông báo lỗi và kết quả mong đợi.
+
+### Viết mô tả hệ thống
+
+Vài dòng về loại ứng dụng, vai trò, luồng chính và điều quan trọng nhất với người dùng là đủ. Kit lưu mô tả theo workspace và dùng khi phân tích tài liệu, sinh case và lập kế hoạch Playwright. Mọi hành vi mong đợi vẫn cần căn cứ trong đặc tả hoặc xác nhận của QC.
+
+| Hệ thống | Ví dụ thông tin hữu ích |
+| --- | --- |
+| Web bán hàng | Người mua đặt hàng, nhân viên xử lý đơn. Tổng tiền và trạng thái thanh toán là các điểm quan trọng. |
+| Web học tiếng Anh | Học viên làm bài và theo dõi tiến độ. Giáo viên chỉ xem kết quả lớp mình phụ trách. |
+| Web logistics | Điều phối viên cập nhật trạng thái kiện hàng. Khách hàng theo dõi tiến độ giao và thời điểm cập nhật. |
+
+Đưa mật khẩu, token và giá trị test vào **Dữ liệu kiểm thử**. Sau khi sinh, dòng tóm tắt cho biết số case có nội dung giống nhau đã được gộp và các mã REQ chưa có case để QC xem lại.
 
 ## 4. Review và duyệt từng đợt
 
@@ -90,6 +102,15 @@ Trong thư mục repo đã clone, kiểm tra mình đang đứng ở nhánh `mai
 Ví dụ, case kiểm tra ô Username có thể dùng dữ liệu mẫu ghi ngay trong case. Case đăng nhập thành công có thể yêu cầu cả `QA_LOGIN_USERNAME` và `QA_LOGIN_PASSWORD`. Với case chỉ kiểm tra việc che ký tự, dùng giá trị mẫu theo phạm vi test đã duyệt.
 
 Dữ liệu nhập trên UI lưu trong file cục bộ `.qa-kit/data.json`, bên ngoài Git. Agent sinh script nhận tên tham chiếu dữ liệu, còn runner nhận giá trị khi chạy. Giữ thư mục `.qa-kit/` trong phạm vi người được phép dùng dữ liệu QA.
+
+### Dùng phiên đăng nhập cho các case bên trong
+
+1. Lưu URL môi trường rồi mở **Phiên đăng nhập theo vai trò**. Thêm một mã như `hoc-vien`. Điền đường dẫn đăng nhập, đường dẫn xác nhận đăng nhập thành công và đúng tên hiển thị của hai trường cùng nút gửi. Với Heyword, có thể dùng `/test-login` và `/library`.
+2. Trong **Chi tiết test case**, chọn `hoc-vien` ở **Phiên đăng nhập** rồi duyệt case. Markdown lưu điều kiện dưới dạng `[SESSION: hoc-vien]`. Case kiểm tra chính thao tác đăng nhập dùng **Phiên trống**.
+3. Bấm **Sinh script**, sau đó điền `AUTH_HOC_VIEN_USERNAME` và `AUTH_HOC_VIEN_PASSWORD` trong **Dữ liệu kiểm thử**. QA Kit dùng tài khoản đó cho đúng vai trò và môi trường đã chọn.
+4. Khi chạy, fixture đăng nhập một lần cho mỗi vai trò trong mỗi Playwright worker. Từng case nhận một browser context mới với bản sao phiên. **Chạy đã chọn** và **Chạy lại case Fail** cũng tự chuẩn bị phiên khi cần.
+
+Phiên chỉ giữ trong bộ nhớ của worker trong lượt chạy. Hỗ trợ hiện tại dành cho form Username/Password có đường dẫn đích xác định. Luồng OAuth, OTP hoặc MFA cần cách thiết lập riêng.
 
 ## 6. Chạy và xem báo cáo
 
@@ -117,13 +138,17 @@ Kiểm tra **URL môi trường** trong **Quản lý chạy test**, bấm thao t
 | Vị trí trong workspace | Nội dung |
 | --- | --- |
 | `playwright.config.ts` và `src/fixtures/` | Cấu hình Playwright và fixture dùng chung |
-| `tests/qa-kit/*.spec.ts` | Script sinh từ case đã duyệt |
+| `src/pages/qa-kit/` | BasePage và Page Object theo màn hình, chứa locator và thao tác dùng chung |
+| `src/fixtures/qa-kit.ts` và `src/utils/qa-kit-test-data.ts` | Fixture Page Object có kiểu và lớp đọc dữ liệu theo tên tham chiếu |
+| `tests/qa-kit/*.spec.ts` | Một spec cho mỗi case đã duyệt, chứa luồng, assertion và fixture setup/teardown riêng nếu cần |
 | `.qa-kit/features/<slug>/` | Tài liệu đã tải, yêu cầu chuẩn hóa, câu trả lời xác nhận và bản case sinh ban đầu |
 | `.qa-kit/approved/` | Bản Markdown mà kit đã dùng để sinh script |
 | `.qa-kit/environment.json` và `.qa-kit/data.json` | URL và dữ liệu QC của workspace |
 | `reports/ui-run-<id>/` | Bản duyệt dùng trong lượt chạy, kết quả JSON và `html/index.html` |
 
 Trạng thái chỉnh sửa và chọn duyệt hiện lưu trong trình duyệt. Để tiếp tục, mở cùng workspace, cùng cổng và cùng hồ sơ trình duyệt. Khi cần mang các case đã duyệt sang trình duyệt khác, dùng bản Markdown tải xuống và nút **Nhập Markdown**. Các case nhập lại sẽ vào trạng thái **Chờ review**.
+
+Khi case được duyệt có mục `[TEARDOWN]` trong Precondition, kit chỉ sinh cleanup nếu agent lập được kế hoạch để khôi phục đúng phần dữ liệu của case. Các bước setup và teardown chạy qua cùng fixture Playwright. Nếu một file do kit quản lý đã được sửa tay và lần sinh mới cần sửa file đó, kit báo xung đột để QC rà soát. Bấm **Sinh script** với bản đã duyệt để cập nhật spec sinh theo mẫu cũ sang POM. Spec viết tay nằm ngoài các file do kit quản lý vẫn có thể dùng riêng.
 
 Trong workspace, có thể kiểm tra nhanh TypeScript và danh sách spec từ PowerShell:
 

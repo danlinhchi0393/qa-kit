@@ -22,9 +22,26 @@
       <div class="panel-head"><h2 id="environment-title">Cấu hình môi trường</h2></div>
       <form id="environment-form" class="setup-form">
         <label>URL môi trường<input id="environment-url" type="url" placeholder="https://heywordvocab.com/test-login" required></label>
-        <button class="primary" id="save-environment">Lưu URL</button>
+        <label class="system-context">Mô tả hệ thống <small>Tùy chọn. Ghi loại ứng dụng, vai trò và luồng quan trọng. Để mật khẩu và dữ liệu QA trong mục Dữ liệu kiểm thử.</small>
+          <textarea id="system-context" rows="3" maxlength="2500" placeholder="Ví dụ: Web học tiếng Anh. Học viên làm bài và theo dõi tiến độ. Giáo viên xem kết quả theo lớp."></textarea>
+        </label>
+        <button class="primary" id="save-environment">Lưu cấu hình</button>
       </form>
       <p id="environment-note" class="setup-note" role="status"></p>
+      <details class="run-history">
+        <summary>Phiên đăng nhập theo vai trò</summary>
+        <form id="auth-form" class="setup-form">
+          <label>Mã vai trò<input name="role" list="auth-roles" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="hoc-vien" required></label>
+          <datalist id="auth-roles"></datalist>
+          <label>Đường dẫn đăng nhập<input name="loginPath" placeholder="/test-login" required></label>
+          <label>Đường dẫn sau khi đăng nhập<input name="successPath" placeholder="/library" required></label>
+          <label>Nhãn Username<input name="usernameLabel" value="Username" required></label>
+          <label>Nhãn Password<input name="passwordLabel" value="Password" required></label>
+          <label>Tên nút gửi<input name="submitName" value="Đăng nhập" required></label>
+          <button id="save-auth" disabled>Lưu vai trò</button>
+        </form>
+        <p id="auth-note" class="setup-note" role="status"></p>
+      </details>
     </section>
     <section class="panel intake" aria-labelledby="intake-title">
       <div class="panel-head"><h2 id="intake-title">Tạo test case từ tài liệu</h2><span id="intake-state" class="code">Chờ tài liệu</span></div>
@@ -46,6 +63,7 @@
       </form>
     </section>
     <div class="summary" id="summary" aria-label="Tổng hợp trạng thái"></div>
+    <p id="quality-note" class="setup-note" role="status"></p>
     <div id="notice" role="status" aria-live="polite"></div>
     <div id="exports" class="exports" hidden>
       <strong id="version"></strong><button class="primary" id="write-scripts" disabled>Sinh script</button><button id="download-md">Tải Markdown</button><button id="download-json">Tải JSON</button><button id="reopen">Mở lại để sửa</button>
@@ -115,6 +133,7 @@
             <label>Kỹ thuật<input name="Technique" required></label>
             <label>Nhóm<select name="category"><option value="UI">Giao diện</option><option value="LOGIC">Logic nghiệp vụ</option><option value="INTEGRATION">Tích hợp</option><option value="OTHER">Khác</option></select></label>
             <label>Điều kiện trước<textarea name="Precondition" rows="2" required></textarea></label>
+            <label>Phiên đăng nhập<select id="case-session"><option value="">Phiên trống</option></select></label>
             <label>Dữ liệu<textarea name="Data" rows="2" required></textarea></label>
             <label>Các bước <small>Mỗi dòng là một bước</small><textarea name="Steps" rows="4" required></textarea></label>
             <label>Kết quả mong đợi<textarea name="Expected" rows="2" required></textarea></label>

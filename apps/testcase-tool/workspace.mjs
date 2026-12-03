@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { roleKey } from './markdown.mjs';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = join(root, '.qa-kit');
@@ -31,18 +32,47 @@ export function targetUrl(value) {
 export async function readEnvironment() {
   const config = await readWorkspaceFile('environment.json', { url: '' });
   const values = await readWorkspaceFile('data.json', {});
-  return { url: config.url, configured: Object.keys(values[config.url] || {}) };
+  return {
+    url: config.url, context: config.context || '', configured: Object.keys(values[config.url] || {}),
+    auth: config.auth?.[config.url] || {},
+  };
+}
+
+function authProfile(input) {
+  if (typeof input?.role !== 'string' || !roleKey.test(input.role)) throw new Error('Mã vai trò dùng chữ thường, số và dấu gạch ngang.');
+  const fields = ['loginPath', 'successPath', 'usernameLabel', 'passwordLabel', 'submitName'];
+  const profile = Object.fromEntries(fields.map(key => {
+    if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > 200) {
+      throw new Error('Điền hai đường dẫn và tên hiển thị của các trường đăng nhập.');
+    }
+    return [key, input[key].trim()];
+  }));
+  for (const path of [profile.loginPath, profile.successPath]) {
+    if (!/^\/(?!\/)[^\s\\?#]*$/.test(path) || new URL(path, 'https://qa-kit.invalid').pathname !== path) {
+      throw new Error('Đường dẫn đăng nhập và đích thành công phải là pathname, ví dụ /test-login và /library.');
+    }
+  }
+  if (profile.loginPath === profile.successPath) throw new Error('Đường dẫn sau đăng nhập phải khác trang đăng nhập.');
+  return profile;
 }
 
 let pending = Promise.resolve();
 export function updateEnvironment(input) {
   const next = pending.then(async () => {
     const url = targetUrl(input?.url);
+    const current = await readWorkspaceFile('environment.json', {});
+    const context = input.context ?? current.context ?? '';
+    if (typeof context !== 'string' || context.length > 2500) throw new Error('Mô tả hệ thống tối đa 2.500 ký tự.');
     const updates = input.values || {};
     if (Object.entries(updates).some(([key, value]) => !dataKey.test(key) || typeof value !== 'string' || value.length > 8000)) {
       throw new Error('Dữ liệu kiểm thử không hợp lệ.');
     }
     const saved = await readWorkspaceFile('data.json', {});
+    const auth = { ...current.auth };
+    if (input.auth !== undefined) {
+      const profile = authProfile(input.auth);
+      auth[url] = { ...auth[url], [input.auth.role]: profile };
+    }
     const existing = { ...saved[url] };
     for (const [key, value] of Object.entries(updates)) {
       if (value) existing[key] = value;
@@ -50,8 +80,8 @@ export function updateEnvironment(input) {
     }
     saved[url] = existing;
     await saveWorkspaceFile('data.json', saved);
-    await saveWorkspaceFile('environment.json', { url });
-    return { url, configured: Object.keys(existing) };
+    await saveWorkspaceFile('environment.json', { url, context: context.trim(), auth });
+    return { url, context: context.trim(), configured: Object.keys(existing), auth: auth[url] || {} };
   });
   pending = next.catch(() => {});
   return next;

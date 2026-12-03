@@ -1,4 +1,4 @@
-import { caseSignature, fields, inputKeys, parseMarkdown, serializeApproved, validate } from './markdown.mjs';
+import { authKeys, caseSignature, fields, inputKeys, parseMarkdown, serializeApproved, sessionRole, validate } from './markdown.mjs';
 
 const $ = id => document.getElementById(id);
 const labels = { DRAFT: 'Chờ review', ACCEPTED: 'Chấp nhận', REJECTED: 'Từ chối', APPROVED: 'Đã duyệt' };
@@ -10,7 +10,7 @@ let selected;
 const checkedIds = new Set();
 let visibleIds = [];
 let progressData;
-let environment = { url: '', configured: [] };
+let environment = { url: '', context: '', configured: [], auth: {} };
 let dataSignature = '';
 let writingScripts = false;
 let dataSaveTimer;
@@ -57,6 +57,12 @@ function renderList() {
   $('approve').textContent = counts.ACCEPTED ? 'Duyệt ' + counts.ACCEPTED + ' case' : 'Duyệt case đã chấp nhận';
   $('exports').hidden = !state.approved;
   $('version').textContent = 'Đã duyệt · v' + state.version + ' · ' + (state.approved?.json.testcases.length || 0) + ' case';
+  const quality = state.quality;
+  $('quality-note').textContent = quality
+    ? 'Đã gộp ' + quality.duplicates + ' case có cùng điều kiện và kết quả. ' +
+      (quality.uncovered.length ? 'REQ chưa có case trong lượt sinh: ' + quality.uncovered.join(', ') + '.'
+        : quality.checked ? 'Đủ case truy vết cho ' + quality.checked + ' REQ trong bảng.' : 'Chưa có bảng REQ để kiểm tra độ phủ.')
+    : '';
   const query = $('search').value.trim().toLowerCase();
   const status = $('filter').value;
   const category = $('category-filter').value;
@@ -107,18 +113,36 @@ function renderList() {
 }
 
 function missingInputs(title) {
-  const keys = progressData?.requirements?.[title] || [];
+  const role = progressData?.authRoles?.[title];
+  const keys = new Set([...(progressData?.requirements?.[title] || []), ...(role ? authKeys(role) : [])]);
   const configured = $('run-url').value.trim() === environment.url ? environment.configured : [];
-  return keys.filter(key => !configured.includes(key));
+  return [...keys].filter(key => !configured.includes(key));
+}
+
+function missingSession(title) {
+  const role = progressData?.authRoles?.[title];
+  return role && ($('run-url').value.trim() !== environment.url || !Object.hasOwn(environment.auth || {}, role)) ? role : '';
 }
 
 function staleScript(item) {
-  const signature = progressData?.signatures?.[item.id + ' ' + item.title];
-  return Boolean(signature && signature !== caseSignature(item));
+  const title = item.id + ' ' + item.title;
+  const signature = progressData?.signatures?.[title];
+  return Boolean(signature && signature !== caseSignature(item)) || (progressData?.authRoles?.[title] || '') !== sessionRole(item);
+}
+
+function renderRoles() {
+  const roles = Object.keys(environment.auth || {});
+  $('save-auth').disabled = !environment.url;
+  $('auth-roles').replaceChildren(...roles.map(role => new Option(role, role)));
+  const selectedRole = current() ? sessionRole(current()) : '';
+  const options = [...new Set([...roles, ...(selectedRole ? [selectedRole] : [])])];
+  $('case-session').replaceChildren(new Option('Phiên trống', ''), ...options.map(role => new Option(role, role)));
+  $('case-session').value = selectedRole;
 }
 
 function renderSetup() {
   if (!state) return;
+  renderRoles();
   $('write-scripts').disabled = writingScripts || !state.approved || !environment.url;
   const references = new Map();
   const hasApproval = Boolean(state.approved);
@@ -128,11 +152,12 @@ function renderSetup() {
   for (const item of allReferences) {
     if (approvedOnly && item.status !== 'APPROVED') continue;
     const title = item.id + ' ' + item.title;
-    for (const key of new Set([...inputKeys(item), ...(progressData?.requirements?.[title] || [])])) {
+    const role = sessionRole(item);
+    for (const key of new Set([...inputKeys(item), ...(progressData?.requirements?.[title] || []), ...(role ? authKeys(role) : [])])) {
       references.set(key, [...(references.get(key) || []), item.id]);
     }
   }
-  $('setup-data').hidden = !references.size && !allReferences.some(item => inputKeys(item).length);
+  $('setup-data').hidden = !references.size && !allReferences.some(item => inputKeys(item).length || sessionRole(item));
   $('save-data').disabled = !environment.url || !references.size;
   const signature = JSON.stringify([environment, [...references]]);
   if (signature === dataSignature) return;
@@ -158,11 +183,49 @@ function renderSetup() {
 
 $('data-scope').onchange = renderSetup;
 
-async function saveEnvironment(url, values) {
+$('auth-form').elements.role.onchange = event => {
+  const profile = environment.auth?.[event.target.value.trim()];
+  if (profile && Object.hasOwn(environment.auth, event.target.value.trim())) {
+    for (const [name, value] of Object.entries(profile)) $('auth-form').elements[name].value = value;
+  }
+};
+
+$('auth-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!environment.url) return;
+  const url = environment.url;
+  const auth = Object.fromEntries([...new FormData(event.target)].map(([name, value]) => [name, value.trim()]));
+  $('save-auth').disabled = true;
+  try {
+    const result = await fetchRun('/api/environment', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, auth }),
+    });
+    if (environment.url !== url) return;
+    environment = result;
+    $('auth-note').textContent = 'Đã lưu vai trò ' + auth.role + '. Chọn vai trò trong Tiền điều kiện của case và nhập tài khoản QA trong Dữ liệu kiểm thử.';
+    renderSetup();
+    renderProgress();
+  } catch (error) { $('auth-note').textContent = error.message; }
+  finally { $('save-auth').disabled = !environment.url; }
+};
+
+$('case-session').onchange = event => {
+  const item = current();
+  if (!item || item.status === 'APPROVED') return;
+  const role = event.target.value;
+  const field = editor.elements.Precondition;
+  const lines = field.value.split('\n').map(line => line.replace(/^\s*\[SESSION:\s*[a-z][a-z0-9-]{0,31}\s*\]\s*/i, '')).filter(Boolean);
+  if (role) lines.unshift('[SESSION: ' + role + ']');
+  field.value = lines.join('\n').trim() || 'Không có.';
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+async function saveEnvironment(url, context) {
   environment = await fetchRun('/api/environment', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, values }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, context }),
   });
   $('environment-url').value = environment.url;
+  $('system-context').value = environment.context;
   $('run-url').value = environment.url;
   dataSignature = '';
   renderSetup();
@@ -173,8 +236,8 @@ $('environment-form').onsubmit = async event => {
   event.preventDefault();
   $('save-environment').disabled = true;
   try {
-    await saveEnvironment($('environment-url').value.trim(), {});
-    $('environment-note').textContent = 'Đã lưu môi trường cho workspace.';
+    await saveEnvironment($('environment-url').value.trim(), $('system-context').value);
+    $('environment-note').textContent = 'Đã lưu cấu hình cho workspace.';
   } catch (error) { $('environment-note').textContent = error.message; }
   finally { $('save-environment').disabled = false; }
 };
@@ -269,16 +332,17 @@ function renderProgress() {
     row.insertCell().textContent = title;
     row.insertCell().textContent = labels[item.status];
     const script = row.insertCell();
-    script.textContent = staleScript(item) ? 'Script cần cập nhật' : scripts.length ? 'Đã có script' : 'Chưa có script';
+    script.textContent = scripts.length ? (staleScript(item) ? 'Script cần cập nhật' : 'Đã có script') : 'Chưa có script';
     if (scripts.length) {
       const files = document.createElement('small');
       files.textContent = scripts.join(', ');
       script.append(files);
     }
     const missing = missingInputs(title);
-    if (missing.length) {
+    const role = missingSession(title);
+    if (missing.length || role) {
       const warning = document.createElement('small');
-      warning.textContent = 'Thiếu dữ liệu: ' + missing.join(', ');
+      warning.textContent = role ? 'Chưa cấu hình phiên cho vai trò ' + role : 'Thiếu dữ liệu: ' + missing.join(', ');
       script.append(warning);
     }
     const outcome = row.insertCell();
@@ -300,7 +364,7 @@ function renderProgress() {
 function runnableTitles() {
   return state.cases.filter(item => item.status === 'APPROVED' && !staleScript(item))
     .map(item => item.id + ' ' + item.title)
-    .filter(title => progressData?.scripts[title]?.length === 1 && missingInputs(title).length === 0);
+    .filter(title => progressData?.scripts[title]?.length === 1 && !missingSession(title) && missingInputs(title).length === 0);
 }
 
 function latestRun() {
@@ -677,10 +741,11 @@ async function agentRequest(endpoint, payload) {
 
 async function createCases(analysis, answers) {
   intakeStatus('Đang sinh test case', 'Agent đang thiết kế test case từ yêu cầu đã xác nhận.');
-  const { markdown, categories } = await agentRequest('generate', {
+  const { markdown, categories, quality } = await agentRequest('generate', {
     slug: analysis.slug, code: analysis.code, requirements: $('requirements').value, answers,
   });
   const next = parseMarkdown(markdown);
+  next.quality = quality;
   for (const item of next.cases) item.category = categories?.[item.id] || categoryOf(item);
   next.name = analysis.slug;
   state = next;
@@ -794,6 +859,7 @@ try {
 void refreshProgress();
 void fetchRun('/api/environment').then(result => {
   environment = result;
+  $('system-context').value = result.context || '';
   if (result.url) {
     $('environment-url').value = result.url;
     $('run-url').value = result.url;

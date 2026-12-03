@@ -5,7 +5,7 @@ import { analyze, generate } from './agent.mjs';
 import { parseMarkdown, serializeApproved, validate } from './markdown.mjs';
 import { loadProgress } from './progress.mjs';
 import { getRun, listRuns, readHtmlReport, startRun } from './runs.mjs';
-import { readEnvironment, saveFeatureFile, updateEnvironment } from './workspace.mjs';
+import { readEnvironment, readWorkspaceFile, saveFeatureFile, updateEnvironment } from './workspace.mjs';
 import { writeApprovedScripts } from './script-writer.mjs';
 
 const routes = new Map([
@@ -43,6 +43,7 @@ async function agentRequest(req, res) {
   let job;
   try {
     const input = await requestBody(req, 14 * 1024 * 1024);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Dữ liệu yêu cầu không hợp lệ.');
     const isScripts = req.url === '/api/scripts';
     if (!isScripts && (typeof input?.slug !== 'string' || typeof input.code !== 'string' ||
         !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug) || !/^[A-Z0-9]{2,10}$/.test(input.code))) {
@@ -55,6 +56,9 @@ async function agentRequest(req, res) {
     if (!isAnalysis && !isScripts && (typeof input.requirements !== 'string' || !input.requirements.trim() || !Array.isArray(input.answers))) {
       throw new Error('Thiếu yêu cầu đã xác nhận.');
     }
+    const environment = await readWorkspaceFile('environment.json', {});
+    input.context = environment.context || '';
+    input.availableRoles = Object.keys(environment.auth?.[environment.url] || {});
     const requestKey = createHash('sha256').update(req.url + JSON.stringify(input)).digest('hex');
     const previousId = byRequest.get(requestKey);
     if (previousId && (!isScripts || jobs.get(previousId)?.status === 'running') && jobs.get(previousId)?.status !== 'failed') {
@@ -80,7 +84,7 @@ async function agentRequest(req, res) {
           const confirmations = input.answers.map(({ issue, answer }) => '## ' + issue + '\n\n' + answer).join('\n\n');
           await saveFeatureFile(input.slug, 'confirmations.md', '# Xác nhận yêu cầu\n\n' + confirmations + '\n');
         }
-        const markdown = await generate(input);
+        const { markdown, quality } = await generate(input);
         const result = parseMarkdown(markdown);
         const requirements = new Set(input.requirements.match(/REQ-[A-Z0-9]+-\d{3}/g) || []);
         const categories = {};
@@ -97,7 +101,7 @@ async function agentRequest(req, res) {
           });
           item.status = 'ACCEPTED';
         }
-        job.result = { markdown: serializeApproved(result).md, categories };
+        job.result = { markdown: serializeApproved(result).md, categories, quality };
         await saveFeatureFile(input.slug, 'test-cases-draft.md', job.result.markdown);
       }
       job.status = 'completed';

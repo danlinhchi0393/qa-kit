@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { caseSignature, parseMarkdown, validate } from './markdown.mjs';
+import { authKeys, caseSignature, parseMarkdown, sessionRole, validate } from './markdown.mjs';
 import { loadProgress } from './progress.mjs';
 import { readInputs, readWorkspaceFile, targetUrl } from './workspace.mjs';
 
@@ -41,7 +41,7 @@ export async function listRuns() {
   return runs.filter(Boolean).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 25);
 }
 
-async function runPlaywright(run, files, inputs) {
+async function runPlaywright(run, files, inputs, auth) {
   const directory = folder(run.id);
   const browserCache = join(root, 'node_modules', '.cache', 'ms-playwright');
   const env = {
@@ -50,6 +50,7 @@ async function runPlaywright(run, files, inputs) {
     BASE_URL: new URL(run.url).origin,
     QA_KIT_TARGET_URL: run.url,
     QA_KIT_INPUTS: JSON.stringify(inputs),
+    QA_KIT_AUTH: JSON.stringify(auth),
     PLAYWRIGHT_HTML_OUTPUT_DIR: join(directory, 'html'),
     PLAYWRIGHT_HTML_OPEN: 'never',
     PLAYWRIGHT_JSON_OUTPUT_FILE: join(directory, 'results.json'),
@@ -91,10 +92,11 @@ export async function startRun(input) {
   try {
     const parsed = parseMarkdown(input.markdown);
     if (parsed.cases.some(validate)) throw new Error('Bản đã duyệt có test case không hợp lệ.');
-    const { scripts, results, signatures } = await loadProgress();
+    const { scripts, results, signatures, authRoles, requirements } = await loadProgress();
     const stale = new Set(parsed.cases.filter(item => {
-      const previous = signatures[item.id + ' ' + item.title];
-      return previous && previous !== caseSignature(item);
+      const title = item.id + ' ' + item.title;
+      const previous = signatures[title];
+      return (previous && previous !== caseSignature(item)) || (authRoles[title] || '') !== sessionRole(item);
     }).map(item => item.id + ' ' + item.title));
     const approved = new Set(parsed.cases.map(item => item.id + ' ' + item.title));
     let titles = [...approved];
@@ -119,15 +121,20 @@ export async function startRun(input) {
       }
     }
     titles = titles.filter(title => scripts[title]?.length && !stale.has(title));
-    const plans = Object.values(await readWorkspaceFile('scripts.json', {}));
-    const needed = title => plans.find(plan => plan.title === title)?.keys || [];
+    const profiles = (await readWorkspaceFile('environment.json', {})).auth?.[url] || {};
+    const casePlan = title => authRoles[title];
+    const needed = title => [...(requirements[title] || []), ...(casePlan(title) ? authKeys(casePlan(title)) : [])];
     const inputs = await readInputs(url, [...new Set(titles.flatMap(needed))]);
     const missing = titles.flatMap(title => needed(title)
       .filter(key => !Object.hasOwn(inputs, key)).map(key => ({ title, key })));
+    const noProfile = titles.filter(title => casePlan(title) && !Object.hasOwn(profiles, casePlan(title)));
+    if (noProfile.length && (input.mode === 'repeat' || input.mode === 'selected')) {
+      throw new Error('Chưa cấu hình vai trò đăng nhập: ' + [...new Set(noProfile.map(casePlan))].join(', ') + '.');
+    }
     if (missing.length && (input.mode === 'repeat' || input.mode === 'selected')) {
       throw new Error('Thiếu dữ liệu: ' + [...new Set(missing.map(item => item.key))].join(', ') + '.');
     }
-    const blocked = new Set(missing.map(item => item.title));
+    const blocked = new Set([...missing.map(item => item.title), ...noProfile]);
     titles = titles.filter(title => !blocked.has(title));
     if (!titles.length) throw new Error('Không có case đủ điều kiện cho thao tác này.');
     if (titles.some(title => scripts[title].length !== 1)) throw new Error('Có case trùng tên ở nhiều spec. Cần giữ một script cho mỗi case trước khi chạy.');
@@ -143,7 +150,8 @@ export async function startRun(input) {
     ]);
     active.set(run.id, run);
     const selectedInputs = Object.fromEntries([...new Set(titles.flatMap(needed))].map(key => [key, inputs[key]]));
-    void runPlaywright(run, files, selectedInputs).catch(error => {
+    const selectedAuth = Object.fromEntries([...new Set(titles.map(casePlan).filter(Boolean))].map(role => [role, profiles[role]]));
+    void runPlaywright(run, files, selectedInputs, selectedAuth).catch(error => {
       run.status = 'error';
       run.error = error.code === 'ENOENT' ? 'Playwright không ghi kết quả. Kiểm tra cấu hình và Chromium.' : error.message;
     }).finally(async () => {
